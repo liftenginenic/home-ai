@@ -1,7 +1,7 @@
 // Caches the app shell so it opens instantly, even when the PC is off.
 // Chat requests go to your PC and are never cached.
-const CACHE = "home-ai-v1";
-const SHELL = ["./", "index.html", "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png"];
+const CACHE = "home-ai-v2";
+const SHELL = ["./", "index.html", "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png", "fonts/Archivo.woff2", "fonts/ArchivoBlack.woff2"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
