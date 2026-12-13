@@ -768,9 +768,10 @@
     const parts = [];
     if (settings.system.trim()) parts.push(settings.system.trim());
     if (memory.facts.length) {
-      parts.push("Things you remember about the user from earlier chats. Use them when relevant; don't list them back unless asked:\n" +
+      parts.push("What you know about the user (true facts, saved from earlier chats). Use them when relevant; don't list them back unless asked:\n" +
         memory.facts.map(f => "- " + f.text).join("\n"));
     }
+    parts.push("You can't see earlier chats, only the facts above. Never invent details about the user. If you don't know something about them, say so plainly and ask.");
     parts.push("Today's date: " + new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".");
     return parts.join("\n\n");
   }
