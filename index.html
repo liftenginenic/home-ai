@@ -145,12 +145,12 @@
   .sheet h2 { margin: 0 0 16px; font-size: 24px; }
   .field { margin-bottom: 16px; }
   .field label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
-  .field input, .field textarea, .field select { width: 100%; background: var(--panel); border: 2px solid var(--line); padding: 10px 12px; outline: 0; -webkit-appearance: none; appearance: none; }
-  .field input:focus, .field textarea:focus, .field select:focus { box-shadow: 3px 3px 0 var(--accent); }
+  .field input:not([type=checkbox]), .field textarea, .field select { width: 100%; background: var(--panel); border: 2px solid var(--line); padding: 10px 12px; outline: 0; -webkit-appearance: none; appearance: none; }
+  .field input:not([type=checkbox]):focus, .field textarea:focus, .field select:focus { box-shadow: 3px 3px 0 var(--accent); }
   .field textarea { min-height: 96px; resize: vertical; }
   .field .hint { font-size: 13px; color: var(--muted); margin-top: 5px; letter-spacing: 0; text-transform: none; font-weight: 400; }
   .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .toggle input { width: 24px; height: 24px; accent-color: var(--accent); }
+  .toggle input { width: 24px; height: 24px; accent-color: var(--accent); flex: none; margin: 0; }
   .row { display: flex; gap: 12px; margin-top: 8px; }
   .btn { flex: 1; padding: 12px; background: var(--panel); color: var(--text); font-weight: 700; border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--shadow); }
   .btn:active { transform: translate(4px,4px); box-shadow: none; }
@@ -172,6 +172,13 @@
     .screen-bar { position: absolute; top: 0; right: 0; left: auto; background: transparent; border: 0; padding: 6px; z-index: 1; opacity: .75; }
     .screen-bar span { display: none; }
   }
+  .mem-list { border-top: 2px solid var(--line); margin-bottom: 10px; max-height: 260px; overflow-y: auto; }
+  .mem-item { display: flex; align-items: flex-start; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--panel-2); font-size: 15px; color: var(--text); }
+  .mem-item span { flex: 1; }
+  .mem-item button { color: var(--muted); padding: 0 6px; font-size: 13px; }
+  .mem-empty { padding: 10px 0; color: var(--muted); font-size: 14px; }
+  .mem-add { display: flex; gap: 10px; }
+  .mem-add textarea { flex: 1; width: auto !important; max-height: 160px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -224,7 +231,10 @@
 </nav>
 
 <section class="sheet" id="settingsSheet" aria-label="Settings">
-  <h2>Settings</h2>
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+    <h2 style="margin:0">Settings</h2>
+    <button class="icon-btn" id="sheetClose" aria-label="Close settings" style="font-size:20px">✕</button>
+  </div>
   <div class="field">
     <label for="sUrl">PC address (Ollama)</label>
     <input id="sUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://your-pc.tailnet-name.ts.net">
@@ -252,8 +262,21 @@
     <label for="sSystem">About me / instructions (sent with every chat)</label>
     <textarea id="sSystem" placeholder="e.g. I'm Nico, I work in paid media and ride a CB650R. Keep answers short and direct."></textarea>
   </div>
+  <div class="field">
+    <label>Memory</label>
+    <div class="hint" id="memCount" style="margin:0 0 8px"></div>
+    <div class="mem-list" id="memList"></div>
+    <div class="mem-add">
+      <textarea id="memInput" rows="1" placeholder="Add something to remember (or paste a list)" style="min-height:0;resize:none"></textarea>
+      <button class="btn" id="memAddBtn" style="flex:none;padding:10px 14px">Add</button>
+    </div>
+  </div>
   <div class="field toggle">
-    <label for="sThink" style="margin:0;color:var(--text);font-size:15px">Thinking mode<br><span class="hint" style="margin:0">Smarter on hard questions, slower</span></label>
+    <label for="sLearn" style="margin:0;color:var(--text);font-size:15px;letter-spacing:0;text-transform:none">Learn from chats<br><span class="hint" style="margin:0">Remembers new things you tell it</span></label>
+    <input id="sLearn" type="checkbox">
+  </div>
+  <div class="field toggle">
+    <label for="sThink" style="margin:0;color:var(--text);font-size:15px;letter-spacing:0;text-transform:none">Thinking mode<br><span class="hint" style="margin:0">Smarter on hard questions, slower</span></label>
     <input id="sThink" type="checkbox">
   </div>
   <div class="row">
@@ -261,6 +284,7 @@
     <button class="btn primary" id="saveBtn">Save</button>
   </div>
   <div class="test-result" id="testResult"></div>
+  <div class="hint" id="syncStatus" style="font-size:13px;color:var(--muted);margin-top:4px"></div>
   <div class="row" style="margin-top:18px">
     <button class="btn danger" id="clearBtn">Delete all chats</button>
   </div>
@@ -293,12 +317,98 @@
     stopShortcut: "Shut down PC",
     screenUrl: "",
     system: "",
-    think: false
+    think: false,
+    learn: true
   };
   let settings = Object.assign({}, DEFAULTS, LS.get("homeai.settings", {}));
   let chats = LS.get("homeai.chats", []);
   let currentId = LS.get("homeai.current", null);
   const saveChats = () => { LS.set("homeai.chats", chats); LS.set("homeai.current", currentId); };
+
+  // ---------- Sync with the PC: chats and memory live on the PC ----------
+  const storeUrl = () => baseUrl() + "/store";
+  let storeOk = false, syncing = false;
+  let memory = LS.get("homeai.memory", { facts: [], updated: 0 });
+  const dirty = new Set(LS.get("homeai.dirty", []));
+  const pendingDel = new Set(LS.get("homeai.pendingDel", []));
+  const saveSyncState = () => { LS.set("homeai.dirty", [...dirty]); LS.set("homeai.pendingDel", [...pendingDel]); };
+  const saveMemoryLocal = () => LS.set("homeai.memory", memory);
+
+  async function store(path, opts = {}) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), opts.timeout || 8000);
+    try { return await fetch(storeUrl() + path, Object.assign({ cache: "no-store", signal: ctrl.signal }, opts)); }
+    finally { clearTimeout(t); }
+  }
+  const putJSON = (path, body) => store(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  function touch(c) { c.updated = Date.now(); dirty.add(c.id); saveSyncState(); saveChats(); pushChat(c); }
+
+  async function pushChat(c) {
+    if (!storeOk || !c.messages.length) return;
+    try {
+      const r = await putJSON("/api/chats/" + c.id, c);
+      if (r.ok) { dirty.delete(c.id); saveSyncState(); }
+      else if (r.status === 409) { replaceLocal(await r.json()); dirty.delete(c.id); saveSyncState(); saveChats(); }
+    } catch {}
+  }
+  function replaceLocal(sc) {
+    const i = chats.findIndex(x => x.id === sc.id);
+    if (i >= 0) chats[i] = sc; else chats.push(sc);
+  }
+  function deleteRemote(id) {
+    dirty.delete(id); pendingDel.add(id); saveSyncState();
+    if (storeOk) store("/api/chats/" + id, { method: "DELETE" }).then(r => { if (r.ok) { pendingDel.delete(id); saveSyncState(); } }).catch(() => {});
+  }
+  async function pushMemory() {
+    if (!storeOk) return;
+    try { await putJSON("/api/memory", memory); } catch {}
+  }
+
+  async function syncAll() {
+    if (syncing) return;
+    syncing = true;
+    const before = JSON.stringify(chats.map(c => [c.id, c.updated, c.messages.length]));
+    try {
+      const h = await store("/api/health", { timeout: 4000 }).catch(() => null);
+      storeOk = !!(h && h.ok);
+      if (!storeOk) return;
+      for (const id of [...pendingDel]) {
+        const r = await store("/api/chats/" + id, { method: "DELETE" }).catch(() => null);
+        if (r && r.ok) pendingDel.delete(id);
+      }
+      saveSyncState();
+      const list = await (await store("/api/chats")).json();
+      const deleted = list.deleted || {};
+      // Chats deleted on another device disappear here too (unless edited here since).
+      chats = chats.filter(c => !(deleted[c.id] && deleted[c.id] >= c.updated && !(busy && c.id === currentId)));
+      const remote = new Map(list.chats.map(x => [x.id, x]));
+      for (const sum of list.chats) {
+        if (pendingDel.has(sum.id) || (busy && sum.id === currentId)) continue;
+        const local = chats.find(c => c.id === sum.id);
+        if (!local || (sum.updated > local.updated && !dirty.has(sum.id))) {
+          const r = await store("/api/chats/" + sum.id);
+          if (r.ok) replaceLocal(await r.json());
+        }
+      }
+      for (const c of chats) {
+        const sum = remote.get(c.id);
+        if (c.messages.length && (!sum || c.updated > sum.updated || dirty.has(c.id))) await pushChat(c);
+      }
+      chats.sort((a, b) => b.updated - a.updated);
+      if (!chats.find(c => c.id === currentId)) currentId = chats[0]?.id || null;
+      saveChats();
+      // Memory: newest copy wins.
+      const m = await (await store("/api/memory")).json();
+      if ((m.updated || 0) > (memory.updated || 0)) { memory = { facts: m.facts || [], updated: m.updated }; saveMemoryLocal(); }
+      else if ((memory.updated || 0) > (m.updated || 0)) await pushMemory();
+    } catch { storeOk = false; }
+    finally {
+      syncing = false;
+      const after = JSON.stringify(chats.map(c => [c.id, c.updated, c.messages.length]));
+      if (after !== before && !busy) { renderList(); render(); }
+    }
+  }
 
   // ---------- Elements ----------
   const $ = id => document.getElementById(id);
@@ -341,6 +451,7 @@
         else if (age > STOP_TIMEOUT) { LS.set("homeai.pending", null); }
       }
     }
+    if (up) syncAll();
     const p = LS.get("homeai.pending", null);
     const newState = p ? (p.type === "start" ? "starting" : "stopping") : (up ? "online" : "offline");
     setState(newState);
@@ -420,6 +531,7 @@
       del.onclick = () => {
         if (!confirm("Delete this chat?")) return;
         chats = chats.filter(x => x.id !== c.id);
+        deleteRemote(c.id);
         if (currentId === c.id) currentId = chats[0]?.id || null;
         saveChats(); renderList(); render();
       };
@@ -571,18 +683,17 @@
     c.messages.push(reply);
     c.updated = Date.now();
     saveChats(); renderList(); render();
+    const chatRef = c;
     const bubble = main.lastElementChild.querySelector(".bubble");
     fillAssistant(bubble, reply, true);
 
     busy = true; updateSend();
     abortCtrl = new AbortController();
 
-    const history = c.messages.slice(0, -1).map(m => {
-      const o = { role: m.role, content: m.content };
-      if (m.images) o.images = m.images;
-      return o;
-    });
-    if (settings.system.trim()) history.unshift({ role: "system", content: settings.system.trim() });
+    const history = trimHistory(c.messages.slice(0, -1));
+    const sys = buildSystem();
+    if (sys) history.unshift({ role: "system", content: sys });
+    let ok = false;
 
     try {
       const r = await fetch(baseUrl() + "/api/chat", {
@@ -620,6 +731,7 @@
           if (nearBottom) scrollDown();
         }
       }
+      ok = !!reply.content.trim();
     } catch (e) {
       if (e.name === "AbortError") { if (!reply.content) reply.content = "_Stopped._"; }
       else {
@@ -632,8 +744,101 @@
       busy = false; abortCtrl = null;
       if (!reply.thinking) delete reply.thinking;
       fillAssistant(bubble, reply, false);
-      saveChats(); updateSend();
+      touch(chatRef); updateSend();
+      if (ok) learn(text, reply.content);
     }
+  }
+
+  // What the AI is told before every chat: your notes, what it remembers, today's date.
+  function buildSystem() {
+    const parts = [];
+    if (settings.system.trim()) parts.push(settings.system.trim());
+    if (memory.facts.length) {
+      parts.push("Things you remember about the user from earlier chats. Use them when relevant; don't list them back unless asked:\n" +
+        memory.facts.map(f => "- " + f.text).join("\n"));
+    }
+    parts.push("Today's date: " + new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".");
+    return parts.join("\n\n");
+  }
+
+  // Keep long chats inside the model's memory window (about 8K tokens).
+  function trimHistory(msgs) {
+    const LIMIT = 18000; // characters, roughly 4.5K tokens, leaving room for the reply
+    let out = msgs.map(m => ({ role: m.role, content: m.content, images: m.images }));
+    let seenImages = 0;
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (out[i].images) { seenImages++; if (seenImages > 1) delete out[i].images; }
+      if (!out[i].images) delete out[i].images;
+    }
+    const size = () => out.reduce((n, m) => n + (m.content || "").length + (m.images ? 3000 : 0), 0);
+    while (out.length > 2 && size() > LIMIT) out.shift();
+    return out;
+  }
+
+  // ---------- Memory ----------
+  const MAX_FACTS = 80;
+  function addFacts(texts) {
+    const have = new Set(memory.facts.map(f => f.text.toLowerCase().replace(/[^a-z0-9]/g, "")));
+    const added = [];
+    for (let t of texts) {
+      t = String(t || "").trim().replace(/^[-•]\s*/, "");
+      const key = t.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (t.length < 4 || t.length > 160 || have.has(key)) continue;
+      if (memory.facts.length >= MAX_FACTS) { toast("Memory is full. Tidy it up in Settings."); break; }
+      memory.facts.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, added: Date.now() });
+      have.add(key); added.push(t);
+    }
+    if (added.length) { memory.updated = Date.now(); saveMemoryLocal(); pushMemory(); }
+    return added;
+  }
+  function removeFact(id) {
+    memory.facts = memory.facts.filter(f => f.id !== id);
+    memory.updated = Date.now(); saveMemoryLocal(); pushMemory(); renderMemory();
+  }
+
+  async function learn(userText, replyText) {
+    if (!settings.learn || !userText || userText.length < 8) return;
+    const known = memory.facts.map(f => "- " + f.text).join("\n") || "(nothing yet)";
+    const prompt = `You keep a short memory about the user for their personal assistant.
+
+Already known:
+${known}
+
+Latest exchange:
+User: ${userText.slice(0, 2000)}
+Assistant: ${replyText.slice(0, 1200)}
+
+List NEW long-lasting facts about the user that would help in future chats: who they are, their work, preferences, plans, projects, people in their life, things they own.
+Rules: only facts the user stated about themselves; skip anything already known, temporary or trivial; never include passwords, codes, health or money details; each fact under 15 words, written like "Rides a Honda CB650R".
+Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing new.`;
+    try {
+      const r = await fetch(baseUrl() + "/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: settings.model, messages: [{ role: "user", content: prompt }], stream: false, format: "json", think: false, keep_alive: "10m", options: { temperature: 0 } })
+      });
+      if (!r.ok) return;
+      const j = await r.json();
+      const facts = JSON.parse(j.message?.content || "{}").facts;
+      if (!Array.isArray(facts)) return;
+      const added = addFacts(facts.slice(0, 3));
+      if (added.length) toast("Remembered: " + added[0] + (added.length > 1 ? ` (+${added.length - 1} more)` : ""));
+    } catch {}
+  }
+
+  function renderMemory() {
+    const list = $("memList");
+    if (!list) return;
+    $("memCount").textContent = memory.facts.length
+      ? `${memory.facts.length} thing${memory.facts.length === 1 ? "" : "s"} remembered. Sent with every chat.`
+      : "Nothing remembered yet. Add things here, or turn on Learn from chats.";
+    list.innerHTML = memory.facts.length ? "" : '<div class="mem-empty">Empty</div>';
+    memory.facts.slice().reverse().forEach(f => {
+      const row = document.createElement("div"); row.className = "mem-item";
+      const t = document.createElement("span"); t.textContent = f.text;
+      const del = document.createElement("button"); del.textContent = "✕"; del.setAttribute("aria-label", "Forget this");
+      del.onclick = () => removeFact(f.id);
+      row.append(t, del); list.append(row);
+    });
   }
 
   input.addEventListener("keydown", e => {
@@ -674,6 +879,7 @@
   const scrim = $("scrim"), drawer = $("drawer"), sheet = $("settingsSheet");
   function closeAll() { scrim.classList.remove("open"); drawer.classList.remove("open"); sheet.classList.remove("open"); }
   scrim.onclick = closeAll;
+  $("sheetClose").onclick = closeAll;
   $("menuBtn").onclick = () => { renderList(); drawer.classList.add("open"); scrim.classList.add("open"); };
   $("newChatBtn").onclick = () => { closeAll(); newChat(); };
   $("settingsBtn").onclick = () => { drawer.classList.remove("open"); openSettings(); };
@@ -690,6 +896,9 @@
     $("sScreen").value = settings.screenUrl;
     $("sSystem").value = settings.system;
     $("sThink").checked = !!settings.think;
+    $("sLearn").checked = settings.learn !== false;
+    renderMemory();
+    $("syncStatus").textContent = storeOk ? "Chats and memory are synced with your PC." : "Sync isn't connected, so chats are only saved on this device for now.";
     $("testResult").textContent = "";
     fillModelSelect();
     sheet.classList.add("open"); scrim.classList.add("open");
@@ -702,7 +911,8 @@
       stopShortcut: $("sStop").value.trim() || DEFAULTS.stopShortcut,
       screenUrl: $("sScreen").value.trim(),
       system: $("sSystem").value,
-      think: $("sThink").checked
+      think: $("sThink").checked,
+      learn: $("sLearn").checked
     };
   }
   $("saveBtn").onclick = () => {
@@ -718,6 +928,8 @@
     if (ok) {
       out.style.color = "var(--ok)";
       out.textContent = `Connected. ${models.length} model${models.length === 1 ? "" : "s"} on the PC.`;
+      const h = await store("/api/health", { timeout: 4000 }).catch(() => null);
+      $("syncStatus").textContent = h && h.ok ? "Chats and memory sync: working." : "Chats and memory sync: not set up on the PC yet.";
       fillModelSelect();
     } else {
       out.style.color = "var(--danger)";
@@ -725,8 +937,19 @@
     }
     settings = prev;
   };
+  $("memAddBtn").onclick = () => {
+    const lines = $("memInput").value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return;
+    const added = addFacts(lines);
+    $("memInput").value = ""; $("memInput").style.height = "auto"; renderMemory();
+    toast(added.length ? `Added ${added.length} thing${added.length === 1 ? "" : "s"} to memory` : "Already remembered");
+  };
+  $("memInput").addEventListener("input", e => { e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; });
+  $("memInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); $("memAddBtn").click(); } });
+
   $("clearBtn").onclick = () => {
     if (!confirm("Delete every chat on this phone?")) return;
+    chats.forEach(c => deleteRemote(c.id));
     chats = []; currentId = null; saveChats(); renderList(); closeAll(); render();
   };
 

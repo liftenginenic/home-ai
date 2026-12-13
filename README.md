@@ -119,6 +119,26 @@ iOS's built-in viewer, still without leaving the app.
 Sunshine runs as a Windows service, so this works straight after a remote power-on.
 
 
+
+## 8. Synced chats and memory
+
+Chats and memory are stored on the PC by a small background program (home-ai-storage.exe),
+so the phone and the PC browser show the same chats and the AI remembers things about you.
+Everything stays in %LOCALAPPDATA%\HomeAI on the PC.
+
+Setup: extract "Home AI storage.zip" in Downloads, then run the setup block from the chat
+in an administrator PowerShell. It copies the program, starts it at boot, and runs:
+   tailscale serve --bg --set-path /store http://localhost:11500
+
+Check: https://YOUR-PC.ts.net/store/api/health should show {"ok":true}.
+
+Memory: Settings → Memory. Add or delete facts. "Learn from chats" lets the AI add new facts
+after each reply (it skips passwords, health and money details).
+
+Remove: Unregister-ScheduledTask -TaskName "Home AI storage" -Confirm:$false
+        tailscale serve --set-path /store off
+        then delete %LOCALAPPDATA%\HomeAI
+
 ## Troubleshooting
 
 - "Couldn't connect": PC on? Tailscale connected on the phone? Address starts with https://?
