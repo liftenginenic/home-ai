@@ -226,6 +226,7 @@
   </button>
   <div class="list" id="chatList"></div>
   <div class="bottom">
+    <button id="freeBtn">Free up PC (unload AI)</button>
     <button id="settingsBtn">Settings</button>
   </div>
 </nav>
@@ -270,6 +271,17 @@
       <textarea id="memInput" rows="1" placeholder="Add something to remember (or paste a list)" style="min-height:0;resize:none"></textarea>
       <button class="btn" id="memAddBtn" style="flex:none;padding:10px 14px">Add</button>
     </div>
+  </div>
+  <div class="field">
+    <label for="sKeep">Keep AI loaded after chatting</label>
+    <select id="sKeep">
+      <option value="1m">1 minute</option>
+      <option value="2m">2 minutes</option>
+      <option value="5m">5 minutes</option>
+      <option value="10m">10 minutes</option>
+      <option value="30m">30 minutes</option>
+    </select>
+    <div class="hint">Shorter frees your graphics card sooner for gaming. Longer makes the next reply start faster.</div>
   </div>
   <div class="field toggle">
     <label for="sLearn" style="margin:0;color:var(--text);font-size:15px;letter-spacing:0;text-transform:none">Learn from chats<br><span class="hint" style="margin:0">Remembers new things you tell it</span></label>
@@ -318,7 +330,8 @@
     screenShortcut: "PC Screen",
     system: "",
     think: false,
-    learn: true
+    learn: true,
+    keepAlive: "2m"
   };
   let settings = Object.assign({}, DEFAULTS, LS.get("homeai.settings", {}));
   let chats = LS.get("homeai.chats", []);
@@ -713,7 +726,7 @@
       const r = await fetch(baseUrl() + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: settings.model, messages: history, stream: true, think: !!settings.think, keep_alive: "10m" }),
+        body: JSON.stringify({ model: settings.model, messages: history, stream: true, think: !!settings.think, keep_alive: settings.keepAlive || "2m" }),
         signal: abortCtrl.signal
       });
       if (!r.ok) {
@@ -829,7 +842,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     try {
       const r = await fetch(baseUrl() + "/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: settings.model, messages: [{ role: "user", content: prompt }], stream: false, format: "json", think: false, keep_alive: "10m", options: { temperature: 0 } })
+        body: JSON.stringify({ model: settings.model, messages: [{ role: "user", content: prompt }], stream: false, format: "json", think: false, keep_alive: settings.keepAlive || "2m", options: { temperature: 0 } })
       });
       if (!r.ok) return;
       const j = await r.json();
@@ -898,6 +911,22 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   $("menuBtn").onclick = () => { renderList(); drawer.classList.add("open"); scrim.classList.add("open"); };
   $("newChatBtn").onclick = () => { closeAll(); newChat(); };
   $("settingsBtn").onclick = () => { drawer.classList.remove("open"); openSettings(); };
+  $("freeBtn").onclick = () => { closeAll(); unloadModel(); };
+
+  // Unloads the model from the graphics card straight away (frees about 8GB for games).
+  async function unloadModel() {
+    if (busy) { toast("Wait for the reply to finish first"); return; }
+    if (state !== "online") { toast("The PC is off, so nothing to free up"); return; }
+    try {
+      const names = new Set([settings.model]);
+      try { const ps = await (await fetch(baseUrl() + "/api/ps", { cache: "no-store" })).json(); (ps.models || []).forEach(m => names.add(m.name)); } catch {}
+      await Promise.all([...names].map(n => fetch(baseUrl() + "/api/generate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: n, keep_alive: 0 })
+      })));
+      toast("AI unloaded. Your graphics card is free.");
+    } catch { toast("Couldn't reach the PC"); }
+  }
 
   function fillModelSelect() {
     const sel = $("sModel");
@@ -912,6 +941,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     $("sSystem").value = settings.system;
     $("sThink").checked = !!settings.think;
     $("sLearn").checked = settings.learn !== false;
+    $("sKeep").value = settings.keepAlive || "2m";
     renderMemory();
     $("syncStatus").textContent = storeOk ? "Chats and memory are synced with your PC." : "Sync isn't connected, so chats are only saved on this device for now.";
     $("testResult").textContent = "";
@@ -927,7 +957,8 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       screenShortcut: $("sScreen").value.trim() || DEFAULTS.screenShortcut,
       system: $("sSystem").value,
       think: $("sThink").checked,
-      learn: $("sLearn").checked
+      learn: $("sLearn").checked,
+      keepAlive: $("sKeep").value
     };
   }
   $("saveBtn").onclick = () => {
