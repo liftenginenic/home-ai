@@ -87,37 +87,13 @@ Fix: download Microsoft's free "Autologon" tool, enter your Windows password, en
 Ollama starts at sign-in by default. Tailscale already runs before sign-in.
 
 
-## 7. Control the PC screen (inside the app)
+## 7. Control the PC screen (Sunshine + Moonlight)
 
-Uses Sunshine (streams the screen using your graphics card) and Moonlight-Web
-(shows that stream in a web page, which the app displays). Both are free and open source,
-and the stream travels only over Tailscale.
-
-PC:
-1. Install Sunshine from github.com/LizardByte/Sunshine (Windows installer).
-   Open https://localhost:47990 and create a username and password.
-   Sunshine already includes "Desktop". Allow it through Windows Firewall when asked.
-2. Install Moonlight-Web from github.com/linckosz/moonlight-web (latest release, Windows).
-   Its installer can set up Sunshine for you if you skip step 1.
-3. Open Moonlight-Web on the PC in your browser (the installer shows the address and port),
-   add your PC and pair it with the PIN in Sunshine's web page.
-4. Make it reachable securely over Tailscale (PowerShell as administrator), replacing
-   PORT with Moonlight-Web's port:
-   tailscale serve --bg --https=8443 http://localhost:PORT
-5. Your screen address is your PC address with :8443 on the end,
-   e.g. https://gaming-pc.tail1234.ts.net:8443
-
-iPhone:
-1. Home AI → Settings → Screen address → paste it → Save.
-2. When the PC is online, tap the monitor button (top right). Your screen opens inside the app.
-   Pick "Desktop", and turn the phone sideways for a bigger view.
-3. Tap "Close" when you're done; that ends the stream.
-
-If the screen doesn't show inside the app, tap "Full screen ↗". It opens the same page in
-iOS's built-in viewer, still without leaving the app.
-
-Sunshine runs as a Windows service, so this works straight after a remote power-on.
-
+PC: winget install LizardByte.Sunshine, then open https://localhost:47990 and create a login.
+iPhone: install Moonlight Game Streaming, tap +, enter "maschine", type the PIN into Sunshine's PIN tab.
+Shortcut named exactly "PC Screen" with one action: Open App → Moonlight.
+The monitor button in Home AI (shown when the PC is online) runs it.
+Sunshine runs as a Windows service, so it works from the lock screen after a remote power-on.
 
 
 ## 8. Synced chats and memory

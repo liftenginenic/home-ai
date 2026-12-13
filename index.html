@@ -254,9 +254,9 @@
     <input id="sStop" autocapitalize="off" autocorrect="off" placeholder="Shut down PC">
   </div>
   <div class="field">
-    <label for="sScreen">Screen address (Moonlight-Web)</label>
-    <input id="sScreen" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://your-pc.tailnet-name.ts.net:8443">
-    <div class="hint">Shows your PC screen inside the app. See step 7 of the guide.</div>
+    <label for="sScreen">"PC Screen" shortcut name</label>
+    <input id="sScreen" autocapitalize="off" autocorrect="off" placeholder="PC Screen">
+    <div class="hint">The monitor button runs this shortcut, which opens Moonlight.</div>
   </div>
   <div class="field">
     <label for="sSystem">About me / instructions (sent with every chat)</label>
@@ -315,7 +315,7 @@
     model: "huihui_ai/Qwen3.8-abliterated:27b-q2_K",
     startShortcut: "Start PC",
     stopShortcut: "Shut down PC",
-    screenUrl: "",
+    screenShortcut: "PC Screen",
     system: "",
     think: false,
     learn: true
@@ -908,7 +908,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     $("sUrl").value = settings.url;
     $("sStart").value = settings.startShortcut;
     $("sStop").value = settings.stopShortcut;
-    $("sScreen").value = settings.screenUrl;
+    $("sScreen").value = settings.screenShortcut;
     $("sSystem").value = settings.system;
     $("sThink").checked = !!settings.think;
     $("sLearn").checked = settings.learn !== false;
@@ -924,7 +924,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       model: $("sModel").value || settings.model,
       startShortcut: $("sStart").value.trim() || DEFAULTS.startShortcut,
       stopShortcut: $("sStop").value.trim() || DEFAULTS.stopShortcut,
-      screenUrl: $("sScreen").value.trim(),
+      screenShortcut: $("sScreen").value.trim() || DEFAULTS.screenShortcut,
       system: $("sSystem").value,
       think: $("sThink").checked,
       learn: $("sLearn").checked
@@ -969,11 +969,8 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   };
 
   // ---------- PC screen (Moonlight-Web) ----------
-  function openScreen() {
-    if (!settings.screenUrl) { toast("Add the screen address in Settings first"); openSettings(); return; }
-    $("screenFrame").src = settings.screenUrl;
-    $("screen").hidden = false;
-  }
+  // Opens Moonlight (Sunshine stream) through the "PC Screen" shortcut.
+  function openScreen() { runShortcut(settings.screenShortcut || DEFAULTS.screenShortcut); }
   function closeScreen() {
     $("screen").hidden = true;
     $("screenFrame").src = "about:blank"; // ends the stream so it stops using the GPU and data
