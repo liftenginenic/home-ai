@@ -917,7 +917,8 @@
       return;
     }
 
-    const history = trimHistory(c.messages.slice(0, -1));
+    const mainSees = await canSee(settings.model);
+    const history = trimHistory(c.messages.slice(0, -1), mainSees);
     let useModel = settings.model;
     if (history.length && history[history.length - 1].images) {
       const pm = await photoModel();
@@ -1041,13 +1042,15 @@
     return null;
   }
 
-  function trimHistory(msgs) {
+  // keepPhoto: the model can see, so the most recent photo stays in the chat for follow-up questions.
+  function trimHistory(msgs, keepPhoto) {
     const LIMIT = 18000; // characters, roughly 4.5K tokens, leaving room for the reply
     let out = msgs.map(m => ({ role: m.role, content: m.content || "", images: m.images }));
-    const last = out.length - 1;
+    let keepAt = out.length - 1;
+    if (keepPhoto) for (let i = out.length - 1; i >= 0; i--) if (out[i].images) { keepAt = i; break; }
     out.forEach((m, i) => {
-      if (m.images && i !== last) { m.content = "(Shared a photo here.) " + m.content; }
-      if (!m.images || i !== last) delete m.images;
+      if (m.images && i !== keepAt) { m.content = "(Shared a photo here.) " + m.content; }
+      if (!m.images || i !== keepAt) delete m.images;
     });
     const size = () => out.reduce((n, m) => n + (m.content || "").length + (m.images ? 3000 : 0), 0);
     while (out.length > 2 && size() > LIMIT) out.shift();
