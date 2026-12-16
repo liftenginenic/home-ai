@@ -780,6 +780,7 @@
       html += `<details class="thinking"${streaming && !m.content ? " open" : ""}><summary>💭 Thinking${streaming && !m.content ? "…" : ""}</summary><div>${esc(m.thinking)}</div></details>`;
     }
     if (m.status && streaming) html += `<p class="status-line">${esc(m.status)}</p>`;
+    if (m.model) html += `<p class="status-line">Looked at with ${esc(shortModel(m.model))}</p>`;
     (m.genImages || []).forEach(img => { html += `<img class="generated" alt="Created image" src="data:image/jpeg;base64,${img}">`; });
     html += md(m.content || "");
     if (m.sources && m.sources.length) {
@@ -917,6 +918,16 @@
     }
 
     const history = trimHistory(c.messages.slice(0, -1));
+    let useModel = settings.model;
+    if (history.length && history[history.length - 1].images) {
+      const pm = await photoModel();
+      if (!pm) {
+        reply.error = "None of the models on your PC can look at photos. Download one with: ollama pull qwen3.5:9b";
+        busy = false; abortCtrl = null; fillAssistant(bubble, reply, false); touch(chatRef); updateSend();
+        return;
+      }
+      if (pm !== settings.model) { useModel = pm; reply.model = pm; toast("Using " + shortModel(pm) + " to look at the photo"); }
+    }
     const sys = buildSystem();
     if (sys) history.unshift({ role: "system", content: sys });
     let ok = false;
@@ -944,7 +955,7 @@
       const r = await fetch(baseUrl() + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: settings.model, messages: history, stream: true, think: !!settings.think, keep_alive: settings.keepAlive || "2m" }),
+        body: JSON.stringify({ model: useModel, messages: history, stream: true, think: !!settings.think, keep_alive: settings.keepAlive || "2m" }),
         signal: abortCtrl.signal
       });
       if (!r.ok) {
@@ -1010,14 +1021,34 @@
   }
 
   // Keep long chats inside the model's memory window (about 8K tokens).
+  // Which models can read photos (asked once per model, then remembered).
+  const visionCache = LS.get("homeai.vision", {});
+  async function canSee(name) {
+    if (name in visionCache) return visionCache[name];
+    try {
+      const r = await fetch(baseUrl() + "/api/show", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: name }) });
+      if (!r.ok) return false;
+      const j = await r.json();
+      visionCache[name] = Array.isArray(j.capabilities) ? j.capabilities.includes("vision") : !!(j.projector_info);
+      LS.set("homeai.vision", visionCache);
+      return visionCache[name];
+    } catch { return false; }
+  }
+  async function photoModel() {
+    if (await canSee(settings.model)) return settings.model;
+    const prefer = ["qwen3.5:9b", ...models.filter(m => /qwen3\.5|vl|vision|gemma/i.test(m)), ...models];
+    for (const m of [...new Set(prefer)]) { if (models.includes(m) && await canSee(m)) return m; }
+    return null;
+  }
+
   function trimHistory(msgs) {
     const LIMIT = 18000; // characters, roughly 4.5K tokens, leaving room for the reply
-    let out = msgs.map(m => ({ role: m.role, content: m.content, images: m.images }));
-    let seenImages = 0;
-    for (let i = out.length - 1; i >= 0; i--) {
-      if (out[i].images) { seenImages++; if (seenImages > 1) delete out[i].images; }
-      if (!out[i].images) delete out[i].images;
-    }
+    let out = msgs.map(m => ({ role: m.role, content: m.content || "", images: m.images }));
+    const last = out.length - 1;
+    out.forEach((m, i) => {
+      if (m.images && i !== last) { m.content = "(Shared a photo here.) " + m.content; }
+      if (!m.images || i !== last) delete m.images;
+    });
     const size = () => out.reduce((n, m) => n + (m.content || "").length + (m.images ? 3000 : 0), 0);
     while (out.length > 2 && size() > LIMIT) out.shift();
     return out;
