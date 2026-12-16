@@ -117,6 +117,20 @@
   .send:disabled { background: var(--panel-2); color: var(--muted); border-color: var(--panel-2); }
   .send svg { width: 18px; height: 18px; }
   .send.stop { background: var(--text); color: var(--bg); }
+  /* Extras from Open WebUI: web search, images, voice */
+  .modes { display: flex; gap: 8px; margin-bottom: 8px; }
+  .mode { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 13px; font-weight: 700;
+          border: 2px solid var(--line); background: var(--panel); color: var(--text); }
+  .mode svg { width: 16px; height: 16px; }
+  .mode.on { background: var(--accent); color: #fff; box-shadow: 2px 2px 0 var(--line); }
+  .sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .sources a { font-size: 12px; font-weight: 600; color: var(--text); text-decoration: none; border: 2px solid var(--line);
+               padding: 3px 8px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--panel); }
+  .bubble img.generated { width: 100%; max-width: 420px; display: block; margin: 4px 0 8px; border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--shadow); }
+  .msg-tools { margin-top: 6px; }
+  .msg-tools button { font-size: 13px; font-weight: 700; color: var(--muted); padding: 4px 0; }
+  .msg-tools button.playing { color: var(--accent); }
+  .status-line { font-size: 13px; color: var(--muted); font-weight: 600; }
 
   /* Drawer + sheets */
   .scrim { position: fixed; inset: 0; background: rgba(20,20,20,.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
@@ -204,6 +218,16 @@
 
 <footer id="footer" hidden>
   <div class="preview" id="preview" hidden></div>
+  <div class="modes" id="modes" hidden>
+    <button class="mode" id="searchMode" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+      Web search
+    </button>
+    <button class="mode" id="imageMode" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>
+      Create image
+    </button>
+  </div>
   <div class="composer">
     <button class="icon-btn" id="attachBtn" aria-label="Add photo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
@@ -240,6 +264,16 @@
     <label for="sUrl">PC address (Ollama)</label>
     <input id="sUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://your-pc.tailnet-name.ts.net">
     <div class="hint">Your PC's Tailscale Serve address. For testing on the PC itself: http://localhost:11434</div>
+  </div>
+  <div class="field">
+    <label for="sOwuiKey">Extras key (Open WebUI)</label>
+    <input id="sOwuiKey" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-...">
+    <div class="hint">Turns on web search, image creation and the read-aloud voice. Create it in Open WebUI: your name → Settings → Account → API keys.</div>
+  </div>
+  <div class="field">
+    <label for="sOwuiUrl">Open WebUI address</label>
+    <input id="sOwuiUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Same as PC address, with :8444">
+    <div class="hint">Leave empty to use your PC address with :8444 on the end.</div>
   </div>
   <div class="field">
     <label for="sModel">Model</label>
@@ -331,7 +365,9 @@
     system: "",
     think: false,
     learn: true,
-    keepAlive: "2m"
+    keepAlive: "2m",
+    owuiUrl: "",
+    owuiKey: ""
   };
   let settings = Object.assign({}, DEFAULTS, LS.get("homeai.settings", {}));
   let chats = LS.get("homeai.chats", []);
@@ -441,6 +477,103 @@
   let activeBase = null;
   const baseUrl = () => (activeBase || settings.url).replace(/\/+$/, "");
   const isLocal = () => /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl());
+
+  // ---------- Extras through Open WebUI (web search, images, voice) ----------
+  // Open WebUI runs on the same PC. The app only borrows its search, image and voice parts;
+  // chats, memory and the AI itself work exactly as before.
+  const hasExtras = () => !!(settings.owuiKey || "").trim();
+  function owuiBase() {
+    if ((settings.owuiUrl || "").trim()) return settings.owuiUrl.trim().replace(/\/+$/, "");
+    if (isLocal()) return "http://localhost:3000";
+    try { const u = new URL(settings.url); return u.protocol + "//" + u.hostname + ":8444"; } catch { return ""; }
+  }
+  async function owui(path, opts = {}) {
+    const ctrl = new AbortController();
+    const outer = opts.signal;
+    if (outer) outer.addEventListener("abort", () => ctrl.abort(), { once: true });
+    const t = setTimeout(() => ctrl.abort(), opts.timeout || 120000);
+    const headers = Object.assign({ Authorization: "Bearer " + settings.owuiKey.trim() }, opts.json ? { "Content-Type": "application/json" } : {});
+    try {
+      return await fetch(owuiBase() + path, {
+        method: opts.json ? "POST" : (opts.method || "GET"),
+        headers, cache: "no-store", signal: ctrl.signal,
+        body: opts.json ? JSON.stringify(opts.json) : undefined
+      });
+    } finally { clearTimeout(t); }
+  }
+  async function owuiJSON(path, opts) {
+    const r = await owui(path, opts);
+    if (!r.ok) {
+      let msg = "HTTP " + r.status;
+      try { const j = await r.json(); msg = j.detail || j.error || msg; } catch {}
+      if (r.status === 401 || r.status === 403) msg = "Open WebUI refused the request (" + msg + "). Check the extras key in Settings.";
+      throw new Error(msg);
+    }
+    return r.json();
+  }
+
+  // Private web search via SearXNG, then picks the most relevant parts of the pages.
+  async function webSearch(query, signal) {
+    const res = await owuiJSON("/api/v1/retrieval/process/web/search", { json: { queries: [query.slice(0, 300)] }, signal, timeout: 90000 });
+    const sources = (res.items || []).slice(0, 6).map(i => ({ title: i.title || i.link, url: i.link }));
+    let chunks = [];
+    const names = res.collection_names || (res.collection_name ? [res.collection_name] : []);
+    if (names.length) {
+      try {
+        const q = await owuiJSON("/api/v1/retrieval/query/collection", { json: { collection_names: names, query, k: 6 }, signal, timeout: 60000 });
+        const docs = (q.documents || [])[0] || [], metas = (q.metadatas || [])[0] || [];
+        chunks = docs.map((d, i) => ({ text: d, url: (metas[i] || {}).source || "" }));
+      } catch {}
+    }
+    if (!chunks.length && res.docs) chunks = res.docs.map(d => ({ text: d.content, url: (d.metadata || {}).source || "" }));
+    if (!chunks.length) chunks = (res.items || []).map(i => ({ text: (i.title || "") + ": " + (i.snippet || ""), url: i.link }));
+    let budget = 7000;
+    const ctx = [];
+    for (const c of chunks) {
+      const t = String(c.text || "").replace(/\s+/g, " ").trim().slice(0, 1600);
+      if (!t || budget <= 0) continue;
+      budget -= t.length;
+      ctx.push(`[${ctx.length + 1}] ${c.url}\n${t}`);
+    }
+    return { context: ctx.join("\n\n"), sources };
+  }
+
+  // Creates an image with ComfyUI on the PC and returns it as a small JPEG for the chat.
+  async function createImage(prompt, signal) {
+    const list = await owuiJSON("/api/v1/images/generations", { json: { prompt }, signal, timeout: 240000 });
+    const first = Array.isArray(list) ? list[0] : (list.data || [])[0];
+    if (!first || !first.url) throw new Error("No image came back. Is ComfyUI open on the PC?");
+    const blob = first.url.startsWith("data:")
+      ? await (await fetch(first.url)).blob()
+      : await (await owui(first.url.replace(/^https?:\/\/[^/]+/, ""), { signal })).blob();
+    return shrinkImage(blob, 768);
+  }
+
+  // Reads a reply out loud with the Kokoro voice.
+  let speaking = null;
+  function plainForSpeech(t) {
+    return t.replace(/```[\s\S]*?```/g, " (code) ").replace(/[*_`#>]/g, "").replace(/\[(\d+)\]/g, "").replace(/\n{2,}/g, ". ").slice(0, 4000);
+  }
+  async function speak(text, btn) {
+    if (speaking) { const was = speaking.btn; speaking.audio.pause(); speaking.btn.classList.remove("playing"); speaking.btn.textContent = "🔊 Read aloud"; speaking = null; if (was === btn) return; }
+    const audio = new Audio();
+    audio.play().catch(() => {}); // unlocks sound on iPhone while the tap is still fresh
+    speaking = { audio, btn };
+    btn.classList.add("playing"); btn.textContent = "… Getting voice";
+    try {
+      const r = await owui("/api/v1/audio/speech", { json: { input: plainForSpeech(text) }, timeout: 60000 });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const url = URL.createObjectURL(await r.blob());
+      if (speaking?.audio !== audio) return;
+      audio.src = url;
+      btn.textContent = "■ Stop";
+      audio.onended = () => { btn.classList.remove("playing"); btn.textContent = "🔊 Read aloud"; URL.revokeObjectURL(url); if (speaking?.audio === audio) speaking = null; };
+      await audio.play();
+    } catch (e) {
+      btn.classList.remove("playing"); btn.textContent = "🔊 Read aloud"; speaking = null;
+      toast("Couldn't get the voice. Check the extras key and that the PC is on.");
+    }
+  }
 
   async function tryTags(base, ms) {
     const ctrl = new AbortController();
@@ -627,6 +760,12 @@
       fillAssistant(b, m);
     }
     wrap.append(b);
+    if (m.role === "assistant" && hasExtras() && (m.content || "").trim() && !m.genImages) {
+      const tools = document.createElement("div"); tools.className = "msg-tools";
+      const sb = document.createElement("button"); sb.textContent = "🔊 Read aloud";
+      sb.onclick = () => speak(m.content, sb);
+      tools.append(sb); wrap.append(tools);
+    }
     return wrap;
   }
 
@@ -635,7 +774,15 @@
     if (m.thinking) {
       html += `<details class="thinking"${streaming && !m.content ? " open" : ""}><summary>💭 Thinking${streaming && !m.content ? "…" : ""}</summary><div>${esc(m.thinking)}</div></details>`;
     }
+    if (m.status && streaming) html += `<p class="status-line">${esc(m.status)}</p>`;
+    (m.genImages || []).forEach(img => { html += `<img class="generated" alt="Created image" src="data:image/jpeg;base64,${img}">`; });
     html += md(m.content || "");
+    if (m.sources && m.sources.length) {
+      html += '<div class="sources">' + m.sources.map((s, i) => {
+        const safe = /^https?:\/\//i.test(s.url || "") ? esc(s.url) : "#";
+        return `<a href="${safe}" target="_blank" rel="noopener">${i + 1}. ${esc(s.title || s.url || "Source")}</a>`;
+      }).join("") + "</div>";
+    }
     if (m.error) html += `<p class="error">${esc(m.error)}</p>`;
     b.innerHTML = html;
     b.classList.toggle("cursor", !!streaming);
@@ -696,6 +843,18 @@
 
   sendBtn.onclick = () => busy ? abortCtrl?.abort() : send();
 
+  // Web search / Create image switches above the message box (only with the extras key).
+  let searchOn = LS.get("homeai.searchOn", false), imageOn = false;
+  function updateModes() {
+    $("modes").hidden = !hasExtras();
+    if (!hasExtras()) { searchOn = false; imageOn = false; }
+    $("searchMode").classList.toggle("on", searchOn); $("searchMode").setAttribute("aria-pressed", searchOn);
+    $("imageMode").classList.toggle("on", imageOn); $("imageMode").setAttribute("aria-pressed", imageOn);
+    input.placeholder = imageOn ? "Describe the image you want" : searchOn ? "Ask anything, I'll search the web" : "Message your AI";
+  }
+  $("searchMode").onclick = () => { searchOn = !searchOn; if (searchOn) imageOn = false; LS.set("homeai.searchOn", searchOn); updateModes(); };
+  $("imageMode").onclick = () => { imageOn = !imageOn; if (imageOn) searchOn = false; updateModes(); };
+
   async function send() {
     const text = input.value.trim();
     if (!text && !pendingImage) return;
@@ -717,12 +876,50 @@
     busy = true; updateSend();
     abortCtrl = new AbortController();
 
+    // ---- Create image ----
+    if (imageOn && hasExtras() && text) {
+      reply.status = "Creating your image… the first one takes about 30 seconds";
+      fillAssistant(bubble, reply, true);
+      try {
+        reply.genImages = [await createImage(text, abortCtrl.signal)];
+        reply.content = "Here's your image.";
+      } catch (e) {
+        reply.error = e.name === "AbortError" ? "Stopped." : /Failed to fetch|NetworkError|Load failed/i.test(e.message)
+          ? "Couldn't reach Open WebUI on your PC. Is it on and is Tailscale connected?"
+          : "Couldn't create the image: " + e.message;
+      } finally {
+        delete reply.status;
+        busy = false; abortCtrl = null;
+        render(); touch(chatRef); updateSend();
+      }
+      return;
+    }
+
     const history = trimHistory(c.messages.slice(0, -1));
     const sys = buildSystem();
     if (sys) history.unshift({ role: "system", content: sys });
     let ok = false;
 
     try {
+      // ---- Web search first, if switched on ----
+      if (searchOn && hasExtras() && text) {
+        reply.status = "Searching the web…";
+        fillAssistant(bubble, reply, true);
+        try {
+          const found = await webSearch(text, abortCtrl.signal);
+          if (found.context) {
+            reply.sources = found.sources;
+            const note = "Web search results for the user's latest message. Use them to answer with up-to-date facts and mention sources as [1], [2] where you use them. If they don't answer the question, say so plainly.\n\n" + found.context;
+            history.splice(history.length - 1, 0, { role: "system", content: note });
+          }
+        } catch (e) {
+          if (e.name === "AbortError") throw e;
+          toast("Web search failed, answering without it");
+        }
+        reply.status = "Reading the results…";
+        fillAssistant(bubble, reply, true);
+      }
+
       const r = await fetch(baseUrl() + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -747,7 +944,7 @@
           if (!line.trim()) continue;
           const j = JSON.parse(line);
           if (j.error) throw new Error(j.error);
-          if (j.message?.content) reply.content += j.message.content;
+          if (j.message?.content) { reply.content += j.message.content; delete reply.status; }
           if (j.message?.thinking) reply.thinking += j.message.thinking;
         }
         const now = performance.now();
@@ -769,9 +966,11 @@
       }
     } finally {
       busy = false; abortCtrl = null;
+      delete reply.status;
       if (!reply.thinking) delete reply.thinking;
       fillAssistant(bubble, reply, false);
       touch(chatRef); updateSend();
+      if (ok && hasExtras()) render(); // adds the Read aloud button
       if (ok) learn(text, reply.content);
     }
   }
@@ -942,6 +1141,8 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     $("sThink").checked = !!settings.think;
     $("sLearn").checked = settings.learn !== false;
     $("sKeep").value = settings.keepAlive || "2m";
+    $("sOwuiKey").value = settings.owuiKey || "";
+    $("sOwuiUrl").value = settings.owuiUrl || "";
     renderMemory();
     $("syncStatus").textContent = storeOk ? "Chats and memory are synced with your PC." : "Sync isn't connected, so chats are only saved on this device for now.";
     $("testResult").textContent = "";
@@ -958,12 +1159,14 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       system: $("sSystem").value,
       think: $("sThink").checked,
       learn: $("sLearn").checked,
-      keepAlive: $("sKeep").value
+      keepAlive: $("sKeep").value,
+      owuiKey: $("sOwuiKey").value.trim(),
+      owuiUrl: $("sOwuiUrl").value.trim()
     };
   }
   $("saveBtn").onclick = () => {
     settings = readSettingsForm(); LS.set("homeai.settings", settings);
-    closeAll(); toast("Saved"); refreshStatus();
+    closeAll(); toast("Saved"); updateModes(); refreshStatus();
   };
   $("testBtn").onclick = async () => {
     const out = $("testResult");
@@ -977,6 +1180,13 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       const h = await store("/api/health", { timeout: 4000 }).catch(() => null);
       $("syncStatus").textContent = h && h.ok ? "Chats and memory sync: working." : "Chats and memory sync: not set up on the PC yet.";
       fillModelSelect();
+      const form = readSettingsForm();
+      if (form.owuiKey) {
+        const keep = settings; settings = Object.assign({}, settings, form);
+        const ex = await owui("/api/v1/auths/", { timeout: 6000 }).catch(() => null);
+        settings = keep;
+        out.textContent += ex && ex.ok ? " Extras (search, images, voice): working." : " Extras: couldn't connect. Check the key and that API keys are switched on in Open WebUI.";
+      }
     } else {
       out.style.color = "var(--danger)";
       out.textContent = "Couldn't connect. Check the PC is on, Tailscale is connected and the address is right.";
@@ -1023,6 +1233,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   if (!current() && chats.length) currentId = chats[0].id;
+  updateModes();
   render();
   updateSend();
   refreshStatus();

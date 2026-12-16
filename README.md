@@ -122,3 +122,18 @@ Remove: Unregister-ScheduledTask -TaskName "Home AI storage" -Confirm:$false
   address exactly (no trailing slash), then restart Ollama.
 - "Model not found": pick the model in Settings → Model while the PC is online.
 - Chats are saved on the phone. Deleting Safari website data or the app removes them.
+
+## 9. Extras: web search, image creation and read-aloud voice
+
+These come from Open WebUI, which runs on the same PC (see the homelab "Local AI setup" guide).
+Chats, memory and the power button work exactly as before; the app only borrows these three parts.
+
+1. In Open WebUI (https://YOUR-PC.ts.net:8444): your name → Admin Panel → Settings → Authentication
+   → switch on "API Keys" → Save.
+2. Your name → Settings → Account → API keys → Create new key. Copy it.
+3. In Home AI: menu → Settings → paste it into "Extras key (Open WebUI)" → Test connection → Save.
+
+Two switches appear above the message box:
+- Web search: searches privately through SearXNG on your PC, then answers with numbered sources.
+- Create image: describe a picture and ComfyUI makes it (ComfyUI must be open on the PC).
+Every reply gets a "Read aloud" button that speaks it with the Kokoro voice.
