@@ -198,6 +198,17 @@
   .mem-empty { padding: 10px 0; color: var(--muted); font-size: 14px; }
   .mem-add { display: flex; gap: 10px; }
   .mem-add textarea { flex: 1; width: auto !important; max-height: 160px; }
+  .model-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 10px; margin-bottom: 8px;
+    background: var(--panel); border: 2px solid var(--line); color: var(--text); }
+  .model-row.current { box-shadow: 4px 4px 0 var(--accent); }
+  .model-row.missing { background: transparent; border-style: dashed; }
+  .model-row .info { flex: 1; min-width: 0; }
+  .model-row .task { display: block; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .model-row .name { display: block; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .model-row .sub { display: block; font-size: 13px; color: var(--muted); }
+  .model-row code { font-size: 12px; user-select: all; -webkit-user-select: all; }
+  .model-row .tick { font-weight: 700; color: var(--accent); }
+  .model-group { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -259,6 +270,15 @@
     <button id="settingsBtn">Settings</button>
   </div>
 </nav>
+
+<section class="sheet" id="modelSheet" aria-label="Choose AI model">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+    <h2 style="margin:0">Choose AI<span class="red">.</span></h2>
+    <button class="icon-btn" id="modelClose" aria-label="Close" style="font-size:20px">✕</button>
+  </div>
+  <div class="hint" style="font-size:13px;color:var(--muted);margin-bottom:14px">One model runs on the graphics card at a time. Switching frees the old one first. Photos still go to a model that can see them.</div>
+  <div id="modelList"></div>
+</section>
 
 <section class="sheet" id="settingsSheet" aria-label="Settings">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
@@ -642,7 +662,7 @@
       offline: "PC off",
       starting: "Starting PC…",
       stopping: "Shutting down…",
-      online: (modelOk ? "Online · " + shortModel(settings.model) : "Online · model not found") + (activeBase ? " · this PC" : "")
+      online: (modelOk ? "Online · " + shortModel(settings.model) : "Online · model not found") + (activeBase ? " · this PC" : "") + " ▾"
     }[s];
     powerBtn.className = "power " + (s === "online" ? "on" : s === "offline" ? "off" : "");
     $("screenBtn").hidden = s !== "online";
@@ -734,7 +754,8 @@
   }
 
   powerBtn.onclick = () => state === "online" ? stopPC() : state === "offline" ? startPC() : null;
-  $("statusPill").onclick = refreshStatus;
+  // Online: tap the status bar to choose the AI. Otherwise it checks the PC again.
+  $("statusPill").onclick = () => state === "online" && models.length ? openModels() : refreshStatus();
   $("screenBtn").onclick = openScreen;
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshStatus(); else clearTimeout(pollTimer); });
 
@@ -1224,7 +1245,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
 
   // ---------- Drawer + settings ----------
   const scrim = $("scrim"), drawer = $("drawer"), sheet = $("settingsSheet");
-  function closeAll() { scrim.classList.remove("open"); drawer.classList.remove("open"); sheet.classList.remove("open"); }
+  function closeAll() { scrim.classList.remove("open"); drawer.classList.remove("open"); sheet.classList.remove("open"); $("modelSheet").classList.remove("open"); }
   scrim.onclick = closeAll;
   $("sheetClose").onclick = closeAll;
   $("menuBtn").onclick = () => { renderList(); drawer.classList.add("open"); scrim.classList.add("open"); };
@@ -1246,6 +1267,50 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       toast("AI unloaded. Your graphics card is free.");
     } catch { toast("Couldn't reach the PC"); }
   }
+
+  // ---------- Model picker ----------
+  // The recommended lineup for a 16 GB graphics card. See MODELS.md for download commands.
+  const LINEUP = [
+    { task: "Everyday chat", model: "huihui_ai/Qwen3.8-abliterated:27b-q2_K", note: "Smart, uncensored. Your default." },
+    { task: "Quick chat", model: "gemma4:12b", note: "Faster answers for simple things." },
+    { task: "Coding", model: "devstral-small-2", note: "Best coder that fits your card." },
+    { task: "Photos & screenshots", model: "qwen3.5:9b", note: "Reads images. Used for photos automatically." }
+  ];
+  // Ollama lists "name" as "name:latest", so match both ways.
+  const sameModel = (a, b) => a === b || a + ":latest" === b || a === b + ":latest";
+  const onPc = name => models.find(m => sameModel(name, m));
+  function renderModelList() {
+    const cur = settings.model;
+    const row = (task, name, note, installed) => {
+      const isCur = installed && sameModel(installed, cur);
+      const sub = installed ? esc(note || "") : `Not on the PC yet. Download on the PC with: <code>ollama pull ${esc(name)}</code>`;
+      return `<button class="model-row${isCur ? " current" : ""}${installed ? "" : " missing"}" data-model="${esc(installed || "")}"${installed ? "" : " disabled"}>
+        <span class="info">${task ? `<span class="task">${esc(task)}</span>` : ""}<span class="name">${esc(shortModel(name))}</span><span class="sub">${sub}</span></span>
+        ${isCur ? '<span class="tick">In use</span>' : ""}</button>`;
+    };
+    let html = LINEUP.map(l => row(l.task, l.model, l.note, onPc(l.model))).join("");
+    const others = models.filter(m => !LINEUP.some(l => sameModel(l.model, m)));
+    if (others.length) html += `<div class="model-group">Other models on your PC</div>` + others.map(m => row("", m, m, m)).join("");
+    html += `<div class="model-group">Pictures and designs</div><div class="hint" style="font-size:13px;color:var(--muted)">Image creation runs in ComfyUI, not here. Ask in chat for a picture once the Extras key is set.</div>`;
+    $("modelList").innerHTML = html;
+    $("modelList").querySelectorAll(".model-row[data-model]:not([disabled])").forEach(b => b.onclick = () => switchModel(b.dataset.model));
+  }
+  function openModels() {
+    renderModelList();
+    $("modelSheet").classList.add("open"); scrim.classList.add("open");
+  }
+  async function switchModel(name) {
+    if (busy) { toast("Wait for the reply to finish first"); return; }
+    const old = settings.model;
+    closeAll();
+    if (sameModel(name, old)) return;
+    settings = Object.assign({}, settings, { model: name }); LS.set("homeai.settings", settings);
+    setState(state);
+    // Free the graphics card from the old model so the new one loads fast.
+    try { await fetch(baseUrl() + "/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: old, keep_alive: 0 }) }); } catch {}
+    toast("Switched to " + shortModel(name) + ". The first reply takes a moment to load.");
+  }
+  $("modelClose").onclick = () => closeAll();
 
   function fillModelSelect() {
     const sel = $("sModel");
