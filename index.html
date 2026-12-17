@@ -297,8 +297,8 @@
   </div>
   <div class="field">
     <label for="sOwuiUrl">Open WebUI address</label>
-    <input id="sOwuiUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Same as PC address, with :8444">
-    <div class="hint">Leave empty to use your PC address with :8444 on the end.</div>
+    <input id="sOwuiUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://mini-pc.tail1234.ts.net:8444">
+    <div class="hint">Leave empty to use the home server address with :8444 on the end (or the PC address if there's no home server).</div>
   </div>
   <div class="field">
     <label for="sModel">Model</label>
@@ -514,13 +514,15 @@
   const isLocal = () => /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl());
 
   // ---------- Extras through Open WebUI (web search, images, voice) ----------
-  // Open WebUI runs on the same PC. The app only borrows its search, image and voice parts;
-  // chats, memory and the AI itself work exactly as before.
+  // Open WebUI runs on the always-on mini PC (home server). The app only borrows its search,
+  // image and voice parts; chats, memory and the AI itself work exactly as before.
+  // Without an address in Settings it uses the home server's name with :8444, or the PC's
+  // name when no home server is set.
   const hasExtras = () => !!(settings.owuiKey || "").trim();
   function owuiBase() {
     if ((settings.owuiUrl || "").trim()) return settings.owuiUrl.trim().replace(/\/+$/, "");
     if (isLocal()) return "http://localhost:3000";
-    try { const u = new URL(settings.url); return u.protocol + "//" + u.hostname + ":8444"; } catch { return ""; }
+    try { const u = new URL((settings.haUrl || "").trim() || settings.url); return u.protocol + "//" + u.hostname + ":8444"; } catch { return ""; }
   }
   async function owui(path, opts = {}) {
     const ctrl = new AbortController();
@@ -993,7 +995,7 @@
         reply.content = "Here's your image.";
       } catch (e) {
         reply.error = e.name === "AbortError" ? "Stopped." : /Failed to fetch|NetworkError|Load failed/i.test(e.message)
-          ? "Couldn't reach Open WebUI on your PC. Is it on and is Tailscale connected?"
+          ? "Couldn't reach Open WebUI. Is the home server on, and is Tailscale connected?"
           : "Couldn't create the image: " + e.message;
       } finally {
         delete reply.status;
