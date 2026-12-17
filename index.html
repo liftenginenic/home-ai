@@ -286,6 +286,16 @@
     <div class="hint">The list fills in when the PC is online.</div>
   </div>
   <div class="field">
+    <label for="sHaUrl">Home Assistant address (power buttons)</label>
+    <input id="sHaUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://homeserver.tail5e5cca.ts.net:8445">
+    <div class="hint">With this and the token filled in, the power buttons go through Home Assistant on the home server and never open the Shortcuts app.</div>
+  </div>
+  <div class="field">
+    <label for="sHaToken">Home Assistant token</label>
+    <input id="sHaToken" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Long-lived access token">
+    <div class="hint">In Home Assistant: your profile → Security → Long-lived access tokens → Create token.</div>
+  </div>
+  <div class="field">
     <label for="sStart">"Start PC" shortcut name</label>
     <input id="sStart" autocapitalize="off" autocorrect="off" placeholder="Start PC">
   </div>
@@ -364,6 +374,10 @@
   const DEFAULTS = {
     url: "http://localhost:11434",
     model: "huihui_ai/Qwen3.8-abliterated:27b-q2_K",
+    haUrl: "",
+    haToken: "",
+    haStart: "script.start_pc",
+    haStop: "script.shutdown_pc",
     startShortcut: "Start PC",
     stopShortcut: "Shut down PC",
     screenShortcut: "PC Screen",
@@ -653,20 +667,48 @@
     location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(name);
   }
 
+  // Power through Home Assistant on the home server: no Shortcuts app.
+  const useHA = () => !!((settings.haUrl || "").trim() && (settings.haToken || "").trim());
+  async function runHAScript(entity) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const r = await fetch(settings.haUrl.trim().replace(/\/+$/, "") + "/api/services/script/turn_on", {
+        method: "POST", signal: ctrl.signal,
+        headers: { Authorization: "Bearer " + settings.haToken.trim(), "Content-Type": "application/json" },
+        body: JSON.stringify({ entity_id: entity })
+      });
+      if (r.status === 401) throw new Error("Home Assistant refused the token. Check it in Settings.");
+      if (!r.ok) throw new Error("Home Assistant answered " + r.status + ". Is the script called " + entity + "?");
+    } catch (e) {
+      throw new Error(e.name === "AbortError" || /Failed to fetch|Load failed|NetworkError/i.test(e.message)
+        ? "Couldn't reach Home Assistant. Is the home server on and Tailscale connected?" : e.message);
+    } finally { clearTimeout(t); }
+  }
+  async function power(type) {
+    LS.set("homeai.pending", { type, at: Date.now() });
+    setState(type === "start" ? "starting" : "stopping");
+    if (!useHA()) return runShortcut(type === "start" ? settings.startShortcut : settings.stopShortcut);
+    try {
+      await runHAScript(type === "start" ? settings.haStart : settings.haStop);
+      toast(type === "start" ? "Starting your PC…" : "Shutting down your PC…");
+    } catch (e) {
+      try { localStorage.removeItem("homeai.pending"); } catch {}
+      toast(e.message);
+      refreshStatus();
+    }
+  }
+
   async function startPC() {
     // Safety: never power-cycle a PC that is already running.
     if (await ping()) { toast("PC is already on"); return refreshStatus(); }
-    LS.set("homeai.pending", { type: "start", at: Date.now() });
-    setState("starting");
-    runShortcut(settings.startShortcut);
+    power("start");
   }
 
   function stopPC() {
     if (busy) { toast("Wait for the reply to finish first"); return; }
     if (!confirm("Shut down the PC?")) return;
-    LS.set("homeai.pending", { type: "stop", at: Date.now() });
-    setState("stopping");
-    runShortcut(settings.stopShortcut);
+    power("stop");
   }
 
   powerBtn.onclick = () => state === "online" ? stopPC() : state === "offline" ? startPC() : null;
@@ -1189,6 +1231,8 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   }
   function openSettings() {
     $("sUrl").value = settings.url;
+    $("sHaUrl").value = settings.haUrl || "";
+    $("sHaToken").value = settings.haToken || "";
     $("sStart").value = settings.startShortcut;
     $("sStop").value = settings.stopShortcut;
     $("sScreen").value = settings.screenShortcut;
@@ -1208,6 +1252,10 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     return {
       url: $("sUrl").value.trim() || DEFAULTS.url,
       model: $("sModel").value || settings.model,
+      haUrl: $("sHaUrl").value.trim().replace(/\/+$/, ""),
+      haToken: $("sHaToken").value.trim(),
+      haStart: settings.haStart || DEFAULTS.haStart,
+      haStop: settings.haStop || DEFAULTS.haStop,
       startShortcut: $("sStart").value.trim() || DEFAULTS.startShortcut,
       stopShortcut: $("sStop").value.trim() || DEFAULTS.stopShortcut,
       screenShortcut: $("sScreen").value.trim() || DEFAULTS.screenShortcut,

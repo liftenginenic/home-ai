@@ -73,6 +73,11 @@ Shortcut 2, named exactly: Shut down PC
     User and password: your Windows login
     Script: shutdown /s /t 0
 
+Once the home server is running, the power buttons can go through Home Assistant instead, with no
+Shortcuts app opening: fill in "Home Assistant address" and "Home Assistant token" in Settings. The app
+then runs the Home Assistant scripts script.start_pc and script.shutdown_pc. The shortcuts below are
+only used while those two fields are empty.
+
 Run each shortcut once by hand so iOS asks for permissions. After that the app's power button
 runs them for you (iOS flicks to Shortcuts for a second, then you come back).
 If you name them differently, change the names in the app's Settings.
