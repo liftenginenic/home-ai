@@ -84,7 +84,7 @@ PC status for the Home dashboard: the helper also answers `GET /power/status` (w
 the GPU temperature and use, VRAM, RAM, free disk space and the loaded AI model. To let the dashboard's
 "Gaming PC" card read it, put the dashboard's address (as shown in the browser bar, for example
 http://maschine:8085) on its own line in C:\HomeAI\allowed-origins.txt, then run
-`Restart-ScheduledTask "Home AI power"` in PowerShell as administrator. Paste the power key into the
+`Stop-ScheduledTask "Home AI power"; Start-Sleep 2; Start-ScheduledTask "Home AI power"` in PowerShell as administrator. Paste the power key into the
 dashboard under At a glance → Connections.
 
 ### 5b. Turn on: Wake-on-LAN from the mini PC

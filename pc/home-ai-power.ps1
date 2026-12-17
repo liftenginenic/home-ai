@@ -10,7 +10,7 @@ $Port = 11600
 # Web addresses allowed to use this helper (your GitHub Pages address, no trailing slash).
 $AllowedOrigins = @("https://liftenginenic.github.io")
 # More addresses, such as your Home dashboard for the PC status card, go one per line in
-# C:\HomeAI\allowed-origins.txt (for example http://maschine:8085). Restart the task after changing it.
+# C:\HomeAI\allowed-origins.txt (for example http://maschine:8085). Restart the task after changing it (Stop-ScheduledTask, then Start-ScheduledTask).
 $OriginsFile = Join-Path $PSScriptRoot "allowed-origins.txt"
 if (Test-Path $OriginsFile) {
   $AllowedOrigins += @(Get-Content $OriginsFile | ForEach-Object { $_.Trim().TrimEnd("/") } | Where-Object { $_ -and -not $_.StartsWith("#") })
