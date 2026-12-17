@@ -1,10 +1,13 @@
 # Home AI: setup guide
 
-One app on your iPhone: power button to start the PC, then chat with your local AI.
+One app on your iPhone: turn the PC on and off, see and control its screen, and chat with your
+local AI, all without leaving the app (no Shortcuts, no Moonlight app).
 Chats stay on your phone and travel to your PC only through Tailscale's encrypted connection.
 
-The app is finished. The power and shutdown buttons start working as soon as the two
-iPhone shortcuts in step 5 exist (after the Tapo plug arrives). Everything else works now.
+How the pieces fit:
+- Gaming PC: the AI, chat sync, a small power helper (shutdown) and Moonlight Web (the screen).
+- Mini PC (always on): the home bridge, which wakes the gaming PC. Later it runs Home Assistant,
+  which takes over the same job without any change to the app.
 
 
 ## Try it today on the PC (2 minutes)
@@ -55,34 +58,64 @@ The hosted app only contains the buttons and chat screen. No chats or personal d
 4. Paste your PC address from step 2, tap "Test connection", then Save.
 
 
-## 5. Power shortcuts (once the Tapo plug arrives)
+## 5. Power on and off from the app
 
-First: in the PC's BIOS set "Restore on AC Power Loss" to Power On, and add the plug in the Tapo app.
+### 5a. Shut down: power helper on the gaming PC (works today)
 
-Shortcut 1, named exactly: Start PC
-  - Tapo → Turn on/off a device → PC plug → Off
-  - Wait → 10 seconds
-  - Tapo → Turn on/off a device → PC plug → On
+1. Make a folder C:\HomeAI and put pc\home-ai-power.ps1 from this repository in it.
+   If your GitHub Pages address isn't https://liftenginenic.github.io, change it at the top of the file.
+2. Open PowerShell as administrator and run:
 
-Shortcut 2, named exactly: Shut down PC
-  PC: Settings → System → Optional features → add "OpenSSH Server",
-      then in Services set "OpenSSH SSH Server" to Automatic.
-  iPhone shortcut:
-  - Run Script Over SSH
-    Host: your PC's Tailscale name (e.g. gaming-pc)
-    User and password: your Windows login
-    Script: shutdown /s /t 0
+   $a = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\HomeAI\home-ai-power.ps1'
+   Register-ScheduledTask -TaskName "Home AI power" -Action $a -Trigger (New-ScheduledTaskTrigger -AtStartup) -User SYSTEM -RunLevel Highest
+   Start-ScheduledTask "Home AI power"
+   tailscale serve --bg --set-path /power http://localhost:11600
 
-Once the home server is running, the power buttons can go through Home Assistant instead, with no
-Shortcuts app opening: fill in "Home Assistant address" and "Home Assistant token" in Settings. The app
-then runs the Home Assistant scripts script.start_pc and script.shutdown_pc. The shortcuts below are
-only used while those two fields are empty.
+3. Check: https://YOUR-PC.ts.net/power/health shows {"ok":true}.
+   In the app, Settings → Test connection now says "Shutdown from the app: working".
 
-Run each shortcut once by hand so iOS asks for permissions. After that the app's power button
-runs them for you (iOS flicks to Shortcuts for a second, then you come back).
-If you name them differently, change the names in the app's Settings.
+The power button then shuts the PC down straight away (open programs are closed without asking).
+The helper only accepts requests through Tailscale Serve from the Home AI app, never from other websites.
 
-The app won't power-cycle the PC if it's already on, so the plug can't cut power on a running PC.
+### 5b. Turn on: Wake-on-LAN from the mini PC
+
+The gaming PC can't answer while it's off, so the always-on mini PC wakes it. The gaming PC must be
+on an Ethernet cable; the mini PC can be on Wi-Fi as long as both are on the same home network.
+
+Gaming PC, once:
+1. BIOS: turn on "Wake on LAN" (sometimes "Power On By PCI-E" or "Resume by LAN").
+2. Windows: Device Manager → Network adapters → your Ethernet adapter → Properties →
+   Power Management: tick "Allow this device to wake the computer" and "Only allow a magic packet".
+   Advanced tab: set "Wake on Magic Packet" to Enabled.
+3. Control Panel → Power Options → "Choose what the power buttons do" → untick "Turn on fast startup".
+4. Note the Ethernet adapter's address: PowerShell → Get-NetAdapter → MacAddress (e.g. 2C-F0-5D-12-34-56).
+
+Mini PC (needs Python 3 and Tailscale signed in to the same account):
+1. Copy home-bridge/home_bridge.py to the mini PC.
+2. Start it with the gaming PC's address:
+     Linux/macOS:  PC_MAC=2C:F0:5D:12:34:56 python3 home_bridge.py
+     Windows:      set PC_MAC=2C:F0:5D:12:34:56 && python home_bridge.py
+   To keep it running, use a systemd service (Linux) or a startup task (Windows), like step 5a.
+   If the PC doesn't wake, also set BROADCAST to your network's broadcast address, e.g. 192.168.1.255.
+3. Run: tailscale serve --bg --https=8445 http://localhost:8124
+4. In the app: Settings → Home server address → https://YOUR-MINI-PC.ts.net:8445 → Test connection → Save.
+
+The app never power-cycles or wakes a PC that is already on.
+
+### 5c. Later: switch to Home Assistant
+
+When Home Assistant runs on the mini PC, it takes over turning the PC on:
+1. Add the Wake on LAN integration, and a script with the id start_pc that runs
+   "Wake on LAN: Send magic packet" with the gaming PC's MAC address.
+2. Let the app talk to it. In configuration.yaml:
+     http:
+       cors_allowed_origins:
+         - https://liftenginenic.github.io
+   then restart Home Assistant.
+3. Stop the home bridge and point the same address at Home Assistant:
+     tailscale serve --bg --https=8445 http://localhost:8123
+4. In the app: Settings → Home Assistant token → paste a long-lived access token → Save.
+Nothing else in the app changes.
 
 
 ## 6. Make the AI start on its own after power-on
@@ -92,13 +125,31 @@ Fix: download Microsoft's free "Autologon" tool, enter your Windows password, en
 Ollama starts at sign-in by default. Tailscale already runs before sign-in.
 
 
-## 7. Control the PC screen (Sunshine + Moonlight)
+## 7. See and control the PC screen inside the app (Sunshine + Moonlight Web)
 
-PC: winget install LizardByte.Sunshine, then open https://localhost:47990 and create a login.
-iPhone: install Moonlight Game Streaming, tap +, enter "maschine", type the PIN into Sunshine's PIN tab.
-Shortcut named exactly "PC Screen" with one action: Open App → Moonlight.
-The monitor button in Home AI (shown when the PC is online) runs it.
-Sunshine runs as a Windows service, so it works from the lock screen after a remote power-on.
+Moonlight Web streams the PC screen into the app, so the Moonlight app isn't needed.
+
+1. Sunshine: winget install LizardByte.Sunshine, then open https://localhost:47990 and create a login.
+2. Download the latest Windows release of Moonlight Web
+   (https://github.com/MrCreativ3001/moonlight-web-stream/releases/latest) and extract it to C:\HomeAI\moonlight-web.
+3. In that folder run: .\web-server.exe config generate
+   Then open server\config.json and set these parts (keep everything else as it is):
+     "web_server": {
+       "bind_address": "127.0.0.1:8080",
+       "forwarded_header": { "username_header": "Tailscale-User-Login", "auto_create_missing_user": true }
+     }
+   This signs you in with your Tailscale account, so the app opens straight to your PC with no login.
+4. Start web-server.exe at startup (a startup task like step 5a), then run:
+     tailscale serve --bg --https=8446 http://localhost:8080
+5. First time only, on the PC: open http://localhost:8080 and create the first user with your Tailscale
+   login name (the email you sign in to Tailscale with). Add a PC with the address localhost, click it
+   and type the PIN into Sunshine's PIN tab.
+6. In Home AI the monitor button (shown when the PC is online) now opens the PC screen inside the app.
+   It uses your PC address with :8446; change it in Settings → PC screen address if needed.
+
+If the picture doesn't connect, allow web-server.exe through Windows Firewall, or add your PC's
+Tailscale IP (100.x.x.x) to "webrtc" → "nat_1to1" → "ips" in config.json.
+For serious gaming the native Moonlight app is still smoother; the in-app view is for everyday control.
 
 
 ## 8. Synced chats and memory
