@@ -291,9 +291,14 @@
     <div class="hint">The always-on mini PC. It wakes the gaming PC when you tap the power button. Works with the home bridge now and with Home Assistant later.</div>
   </div>
   <div class="field">
-    <label for="sHaToken">Home Assistant token (optional)</label>
-    <input id="sHaToken" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Leave empty while you use the home bridge">
-    <div class="hint">Only needed once Home Assistant takes over: your profile → Security → Long-lived access tokens → Create token.</div>
+    <label for="sHaToken">Home server key</label>
+    <input id="sHaToken" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="The HOME_KEY you gave the home bridge">
+    <div class="hint">The secret that lets only this app wake the PC. Once Home Assistant takes over, paste a long-lived access token here instead (your profile → Security).</div>
+  </div>
+  <div class="field">
+    <label for="sPcKey">PC power key</label>
+    <input id="sPcKey" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="From C:\HomeAI\power-key.txt on the PC">
+    <div class="hint">The secret that lets only this app shut the PC down.</div>
   </div>
   <div class="field">
     <label for="sScreenUrl">PC screen address (Moonlight Web)</label>
@@ -371,6 +376,7 @@
     haStart: "script.start_pc",
     haStop: "script.shutdown_pc",
     screenUrl: "",
+    pcKey: "",
     system: "",
     think: false,
     learn: true,
@@ -671,7 +677,7 @@
         method: "POST", signal: ctrl.signal, headers: homeHeaders(true),
         body: JSON.stringify({ entity_id: entity })
       });
-      if (r.status === 401) throw new Error("Home Assistant refused the token. Check it in Settings.");
+      if (r.status === 401) throw new Error("The home server refused the key. Check it in Settings.");
       if (!r.ok) {
         let msg = ""; try { msg = (await r.json()).message || ""; } catch {}
         throw new Error("The home server answered " + r.status + (msg ? ": " + msg : ". Is the script called " + entity + "?"));
@@ -683,11 +689,13 @@
 
   // Shutting down goes straight to the small power helper on the gaming PC (it's on, so it can answer).
   const powerUrl = () => isLocal() ? "http://localhost:11600" : baseUrl() + "/power";
+  const pcHeaders = () => ({ "X-Requested-With": "HomeAI", Authorization: "Bearer " + (settings.pcKey || "").trim() });
   async function pcPower(action) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 10000);
     try {
-      const r = await fetch(powerUrl() + "/" + action, { method: "POST", signal: ctrl.signal, headers: { "X-Requested-With": "HomeAI" } });
+      const r = await fetch(powerUrl() + "/" + action, { method: "POST", signal: ctrl.signal, headers: pcHeaders() });
+      if (r.status === 401) throw new Error("The PC refused the power key. Check it in Settings.");
       if (r.status === 404) throw new Error("The power helper isn't set up on the PC yet. See the setup guide.");
       if (!r.ok) throw new Error("The PC refused to " + (action === "restart" ? "restart" : "shut down") + " (" + r.status + ").");
     } catch (e) {
@@ -1249,6 +1257,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     $("sHaUrl").value = settings.haUrl || "";
     $("sHaToken").value = settings.haToken || "";
     $("sScreenUrl").value = settings.screenUrl || "";
+    $("sPcKey").value = settings.pcKey || "";
     $("sSystem").value = settings.system;
     $("sThink").checked = !!settings.think;
     $("sLearn").checked = settings.learn !== false;
@@ -1270,6 +1279,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       haStart: settings.haStart || DEFAULTS.haStart,
       haStop: settings.haStop || DEFAULTS.haStop,
       screenUrl: $("sScreenUrl").value.trim().replace(/\/+$/, ""),
+      pcKey: $("sPcKey").value.trim(),
       system: $("sSystem").value,
       think: $("sThink").checked,
       learn: $("sLearn").checked,
@@ -1301,8 +1311,12 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
         settings = keep;
         out.textContent += ex && ex.ok ? " Extras (search, images, voice): working." : " Extras: couldn't connect. Check the key and that API keys are switched on in Open WebUI.";
       }
-      const ph = await fetch(powerUrl() + "/health", { cache: "no-store" }).catch(() => null);
-      out.textContent += ph && ph.ok ? " Shutdown from the app: working." : " Shutdown from the app: power helper not set up on the PC yet.";
+      const keepS = settings; settings = Object.assign({}, settings, { pcKey: form.pcKey });
+      const ph = await fetch(powerUrl() + "/check", { cache: "no-store", headers: pcHeaders() }).catch(() => null);
+      settings = keepS;
+      out.textContent += ph && ph.ok ? " Shutdown from the app: working."
+        : ph && ph.status === 401 ? " Shutdown from the app: the PC power key is wrong."
+        : " Shutdown from the app: power helper not set up on the PC yet.";
     } else {
       out.style.color = "var(--danger)";
       out.textContent = "Couldn't connect. Check the PC is on, Tailscale is connected and the address is right.";
@@ -1313,7 +1327,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       const hs = await fetch(homeBase() + "/api/", { cache: "no-store", headers: homeHeaders(false) }).catch(() => null);
       settings = keep;
       out.textContent += hs && hs.ok ? " Home server (turns the PC on): working."
-        : hs && hs.status === 401 ? " Home server: the token was refused."
+        : hs && hs.status === 401 ? " Home server: the key was refused."
         : " Home server: couldn't connect. Is the mini PC on and Tailscale connected?";
     }
     settings = prev;

@@ -10,6 +10,26 @@ $Port = 11600
 # Web addresses allowed to use this helper (your GitHub Pages address, no trailing slash).
 $AllowedOrigins = @("https://liftenginenic.github.io")
 
+# Secret key the app must send. Created on first start in C:\HomeAI\power-key.txt;
+# paste it into Home AI → Settings → PC power key.
+$KeyFile = Join-Path $PSScriptRoot "power-key.txt"
+if (-not (Test-Path $KeyFile)) {
+  $bytes = New-Object byte[] 32
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $new = [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_")
+  Set-Content -Path $KeyFile -Value $new -NoNewline
+}
+$Key = (Get-Content $KeyFile -Raw).Trim()
+
+function KeyOk($req) {
+  $given = [string]$req.Headers["Authorization"]
+  $want = "Bearer " + $Key
+  if ($given.Length -ne $want.Length) { return $false }
+  $diff = 0
+  for ($i = 0; $i -lt $want.Length; $i++) { $diff = $diff -bor ([int][char]$given[$i] -bxor [int][char]$want[$i]) }
+  return $diff -eq 0
+}
+
 $listener = New-Object System.Net.HttpListener
 # "+" is needed because Tailscale Serve passes on your PC's ts.net name as the host.
 # Requests that don't come from this PC itself are refused below.
@@ -38,7 +58,7 @@ while ($listener.IsListening) {
       $ctx.Response.AddHeader("Access-Control-Allow-Origin", $origin)
       $ctx.Response.AddHeader("Vary", "Origin")
       $ctx.Response.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-      $ctx.Response.AddHeader("Access-Control-Allow-Headers", "X-Requested-With, Content-Type")
+      $ctx.Response.AddHeader("Access-Control-Allow-Headers", "Authorization, X-Requested-With, Content-Type")
       $ctx.Response.AddHeader("Access-Control-Max-Age", "600")
     }
     if ($req.HttpMethod -eq "OPTIONS") { Send $ctx 204 ''; continue }
@@ -52,6 +72,10 @@ while ($listener.IsListening) {
     # A browser page can only send this header after the origin check above,
     # so other websites can't trigger a shutdown.
     if ($req.Headers["X-Requested-With"] -ne "HomeAI") { Send $ctx 403 '{"error":"missing X-Requested-With: HomeAI"}'; continue }
+
+    if (-not (KeyOk $req)) { Start-Sleep -Milliseconds 500; Send $ctx 401 '{"error":"wrong key"}'; continue }
+
+    if ($req.HttpMethod -eq "GET" -and $path -eq "/check") { Send $ctx 200 '{"ok":true}'; continue }
 
     if ($req.HttpMethod -eq "POST" -and $path -eq "/shutdown") {
       Send $ctx 200 '{"ok":true,"action":"shutdown"}'

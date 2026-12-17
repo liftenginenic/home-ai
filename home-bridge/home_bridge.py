@@ -10,12 +10,15 @@ pointing Tailscale Serve at Home Assistant instead. The app needs no change.
 Only Python's standard library is used. Settings come from environment variables:
 
   PC_MAC            the gaming PC's network card address, e.g. 2C:F0:5D:12:34:56 (required)
+  HOME_KEY          a long random secret the app must send (required); paste the same
+                    value into Home AI → Settings → Home server key
   BROADCAST         where to send the wake packet (default 255.255.255.255)
   ALLOWED_ORIGINS   comma-separated app addresses (default https://liftenginenic.github.io)
   PORT              local port (default 8124; Home Assistant itself uses 8123)
 
 Expose it to your devices with:  tailscale serve --bg --https=8445 http://localhost:8124
 """
+import hmac
 import json
 import os
 import socket
@@ -26,6 +29,7 @@ PC_MAC = os.environ.get("PC_MAC", "").strip()
 BROADCAST = [b.strip() for b in os.environ.get("BROADCAST", "255.255.255.255").split(",") if b.strip()]
 ALLOWED_ORIGINS = {o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "https://liftenginenic.github.io").split(",") if o.strip()}
 PORT = int(os.environ.get("PORT", "8124"))
+HOME_KEY = os.environ.get("HOME_KEY", "").strip()
 
 
 def magic_packet(mac):
@@ -77,6 +81,10 @@ class Handler(BaseHTTPRequestHandler):
         origin = (self.headers.get("Origin") or "").rstrip("/")
         return not origin or origin in ALLOWED_ORIGINS
 
+    def _key_ok(self):
+        given = (self.headers.get("Authorization") or "").encode()
+        return hmac.compare_digest(given, ("Bearer " + HOME_KEY).encode())
+
     def do_OPTIONS(self):
         if not self._origin_ok():
             return self._send(403, {"message": "origin not allowed"})
@@ -88,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_ok():
             return self._send(403, {"message": "origin not allowed"})
         if self.path.rstrip("/") in ("/api", ""):
+            if not self._key_ok():
+                return self._send(401, {"message": "wrong key"})
             return self._send(200, {"message": "API running.", "bridge": True})
         self._send(404, {"message": "not found"})
 
@@ -97,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
         # Only a page on an allowed address can send this header from a browser.
         if self.headers.get("X-Requested-With") != "HomeAI":
             return self._send(403, {"message": "missing X-Requested-With: HomeAI"})
+        if not self._key_ok():
+            return self._send(401, {"message": "wrong key"})
         if self.path.rstrip("/") != "/api/services/script/turn_on":
             return self._send(404, {"message": "not found"})
         try:
@@ -120,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     if not PC_MAC:
         sys.exit("Set PC_MAC to the gaming PC's network card address first.")
+    if len(HOME_KEY) < 16:
+        sys.exit("Set HOME_KEY to a long random secret (at least 16 characters), e.g. from: python3 -c \"import secrets; print(secrets.token_urlsafe(32))\"")
     magic_packet(PC_MAC)  # check the format at startup
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print("Home bridge listening on http://127.0.0.1:%d" % PORT, flush=True)

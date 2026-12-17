@@ -71,11 +71,13 @@ The hosted app only contains the buttons and chat screen. No chats or personal d
    Start-ScheduledTask "Home AI power"
    tailscale serve --bg --set-path /power http://localhost:11600
 
-3. Check: https://YOUR-PC.ts.net/power/health shows {"ok":true}.
-   In the app, Settings → Test connection now says "Shutdown from the app: working".
+3. The helper creates a secret key in C:\HomeAI\power-key.txt on first start. Open it and paste the key
+   into the app: Settings → PC power key → Save. Without the key the helper refuses to shut down.
+4. Check: in the app, Settings → Test connection says "Shutdown from the app: working".
 
 The power button then shuts the PC down straight away (open programs are closed without asking).
-The helper only accepts requests through Tailscale Serve from the Home AI app, never from other websites.
+The helper only answers through Tailscale Serve (so only your own Tailscale devices can reach it, never
+the internet or your home Wi-Fi), only from the Home AI app's web address, and only with the key.
 
 ### 5b. Turn on: Wake-on-LAN from the mini PC
 
@@ -92,13 +94,18 @@ Gaming PC, once:
 
 Mini PC (needs Python 3 and Tailscale signed in to the same account):
 1. Copy home-bridge/home_bridge.py to the mini PC.
-2. Start it with the gaming PC's address:
-     Linux/macOS:  PC_MAC=2C:F0:5D:12:34:56 python3 home_bridge.py
-     Windows:      set PC_MAC=2C:F0:5D:12:34:56 && python home_bridge.py
+2. Make a secret key:  python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+3. Start the bridge with the gaming PC's address and the key:
+     Linux/macOS:  PC_MAC=2C:F0:5D:12:34:56 HOME_KEY=your-key python3 home_bridge.py
+     Windows:      set PC_MAC=2C:F0:5D:12:34:56 && set HOME_KEY=your-key && python home_bridge.py
    To keep it running, use a systemd service (Linux) or a startup task (Windows), like step 5a.
    If the PC doesn't wake, also set BROADCAST to your network's broadcast address, e.g. 192.168.1.255.
-3. Run: tailscale serve --bg --https=8445 http://localhost:8124
-4. In the app: Settings → Home server address → https://YOUR-MINI-PC.ts.net:8445 → Test connection → Save.
+4. Run: tailscale serve --bg --https=8445 http://localhost:8124
+5. In the app: Settings → Home server address → https://YOUR-MINI-PC.ts.net:8445,
+   Home server key → the same key → Test connection → Save.
+
+Like the power helper, the bridge only listens on the mini PC itself and is reachable only through
+Tailscale, only from the app's address and only with the key.
 
 The app never power-cycles or wakes a PC that is already on.
 
@@ -114,7 +121,7 @@ When Home Assistant runs on the mini PC, it takes over turning the PC on:
    then restart Home Assistant.
 3. Stop the home bridge and point the same address at Home Assistant:
      tailscale serve --bg --https=8445 http://localhost:8123
-4. In the app: Settings → Home Assistant token → paste a long-lived access token → Save.
+4. In the app: Settings → Home server key → paste a Home Assistant long-lived access token instead → Save.
 Nothing else in the app changes.
 
 
@@ -193,3 +200,20 @@ Two switches appear above the message box:
 - Web search: searches privately through SearXNG on your PC, then answers with numbered sources.
 - Create image: describe a picture and ComfyUI makes it (ComfyUI must be open on the PC).
 Every reply gets a "Read aloud" button that speaks it with the Kokoro voice.
+
+
+## 10. Later: host the app on the mini PC (private, Tailscale only)
+
+GitHub Pages only holds the buttons and chat screen, never your chats. For the most private setup, the
+mini PC can host the app itself, so it's only reachable from your own Tailscale devices.
+
+1. Copy this folder (index.html, manifest.json, sw.js, the icons and fonts) to the mini PC, e.g. ~/home-ai.
+2. Run: tailscale serve --bg --https=443 ~/home-ai
+   The app now lives at https://YOUR-MINI-PC.ts.net/ (only on your Tailscale devices).
+3. Allow the new address everywhere the GitHub address is allowed:
+   - OLLAMA_ORIGINS on the gaming PC (step 1): https://liftenginenic.github.io,https://YOUR-MINI-PC.ts.net
+   - $AllowedOrigins in C:\HomeAI\home-ai-power.ps1, then restart the "Home AI power" task
+   - ALLOWED_ORIGINS for the home bridge (comma-separated), or cors_allowed_origins in Home Assistant
+   - Open WebUI and chat sync, if they check the address
+4. On the iPhone, open the new address in Safari → Share → Add to Home Screen, and fill in Settings again
+   (settings are stored per address). Then remove the old icon.
