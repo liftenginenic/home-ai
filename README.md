@@ -5,9 +5,9 @@ local AI, all without leaving the app (no Shortcuts, no Moonlight app).
 Chats stay on your phone and travel to your PC only through Tailscale's encrypted connection.
 
 How the pieces fit:
-- Gaming PC: the AI, chat sync, a small power helper (shutdown) and Moonlight Web (the screen).
-- Mini PC (always on): the home bridge, which wakes the gaming PC. Later it runs Home Assistant,
-  which takes over the same job without any change to the app.
+- Gaming PC: the AI, image creation, chat sync, a small power helper (shutdown) and Moonlight Web (the screen).
+- Mini PC (always on): Open WebUI for web search and read-aloud, and the home bridge, which wakes the
+  gaming PC. Later it runs Home Assistant, which takes over waking the PC without any change to the app.
 
 
 ## Try it today on the PC (2 minutes)
@@ -189,17 +189,40 @@ Remove: Unregister-ScheduledTask -TaskName "Home AI storage" -Confirm:$false
 
 ## 9. Extras: web search, image creation and read-aloud voice
 
-These come from Open WebUI, which runs on the same PC (see the homelab "Local AI setup" guide).
-Chats, memory and the power button work exactly as before; the app only borrows these three parts.
+These come from Open WebUI, which runs on the always-on mini PC together with SearXNG (web search) and
+Kokoro (voice). None of them need a graphics card. The gaming PC only runs the AI (Ollama) and image
+creation (ComfyUI). Chats, memory and the power button work exactly as before; the app only borrows
+these three parts.
 
-1. In Open WebUI (https://YOUR-PC.ts.net:8444): your name → Admin Panel → Settings → Authentication
+### 9a. Open WebUI on the mini PC
+
+1. Run Open WebUI, SearXNG and Kokoro on the mini PC (the homelab docker-compose.yml), with Open WebUI
+   listening on the mini PC itself only, e.g. 127.0.0.1:3000.
+2. Point it at the gaming PC's AI through Tailscale. In Open WebUI's settings for the container:
+     OLLAMA_BASE_URL=https://YOUR-PC.ts.net
+     CORS_ALLOW_ORIGIN=https://liftenginenic.github.io   (add the mini PC address too after step 10)
+3. Make it reachable through Tailscale only:
+     tailscale serve --bg --https=8444 http://127.0.0.1:3000
+4. Images: ComfyUI stays on the gaming PC. Keep it listening on 127.0.0.1 (not 0.0.0.0, which opens it
+   to your whole home network) and share it through Tailscale only. In an admin PowerShell on the PC:
+     tailscale serve --bg --https=8188 http://127.0.0.1:8188
+   Then in Open WebUI: Admin Panel → Settings → Images → ComfyUI address https://YOUR-PC.ts.net:8188
+
+Moving from the gaming PC: if Open WebUI already runs there in Docker, stop it and copy its data volume
+to the mini PC so chats, knowledge and API keys come along. Then remove it from the PC:
+docker rm -f open-webui, and tailscale serve --https=8444 off.
+
+### 9b. Turn the extras on in the app
+
+1. In Open WebUI (https://YOUR-MINI-PC.ts.net:8444): your name → Admin Panel → Settings → Authentication
    → switch on "API Keys" → Save.
 2. Your name → Settings → Account → API keys → Create new key. Copy it.
-3. In Home AI: menu → Settings → paste it into "Extras key (Open WebUI)" → Test connection → Save.
+3. In Home AI: menu → Settings → paste it into "Extras key (Open WebUI)". "Open WebUI address" can stay
+   empty: the app uses your home server address with :8444. Test connection → Save.
 
 Two switches appear above the message box:
-- Web search: searches privately through SearXNG on your PC, then answers with numbered sources.
-- Create image: describe a picture and ComfyUI makes it (ComfyUI must be open on the PC).
+- Web search: searches privately through SearXNG on the mini PC, then answers with numbered sources.
+- Create image: describe a picture and ComfyUI makes it (the gaming PC must be on, with ComfyUI open).
 Every reply gets a "Read aloud" button that speaks it with the Kokoro voice.
 
 
@@ -215,6 +238,6 @@ mini PC can host the app itself, so it's only reachable from your own Tailscale 
    - OLLAMA_ORIGINS on the gaming PC (step 1): https://liftenginenic.github.io,https://YOUR-MINI-PC.ts.net
    - $AllowedOrigins in C:\HomeAI\home-ai-power.ps1, then restart the "Home AI power" task
    - ALLOWED_ORIGINS for the home bridge (comma-separated), or cors_allowed_origins in Home Assistant
-   - Open WebUI and chat sync, if they check the address
+   - CORS_ALLOW_ORIGIN for Open WebUI (step 9a), and chat sync if it checks the address
 4. On the iPhone, open the new address in Safari → Share → Add to Home Screen, and fill in Settings again
    (settings are stored per address). Then remove the old icon.
