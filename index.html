@@ -286,27 +286,24 @@
     <div class="hint">The list fills in when the PC is online.</div>
   </div>
   <div class="field">
-    <label for="sHaUrl">Home Assistant address (power buttons)</label>
-    <input id="sHaUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://homeserver.tail5e5cca.ts.net:8445">
-    <div class="hint">With this and the token filled in, the power buttons go through Home Assistant on the home server and never open the Shortcuts app.</div>
+    <label for="sHaUrl">Home server address (turns the PC on)</label>
+    <input id="sHaUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://mini-pc.tail1234.ts.net:8445">
+    <div class="hint">The always-on mini PC. It wakes the gaming PC when you tap the power button. Works with the home bridge now and with Home Assistant later.</div>
   </div>
   <div class="field">
-    <label for="sHaToken">Home Assistant token</label>
-    <input id="sHaToken" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Long-lived access token">
-    <div class="hint">In Home Assistant: your profile → Security → Long-lived access tokens → Create token.</div>
+    <label for="sHaToken">Home server key</label>
+    <input id="sHaToken" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="The HOME_KEY you gave the home bridge">
+    <div class="hint">The secret that lets only this app wake the PC. Once Home Assistant takes over, paste a long-lived access token here instead (your profile → Security).</div>
   </div>
   <div class="field">
-    <label for="sStart">"Start PC" shortcut name</label>
-    <input id="sStart" autocapitalize="off" autocorrect="off" placeholder="Start PC">
+    <label for="sPcKey">PC power key</label>
+    <input id="sPcKey" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="From C:\HomeAI\power-key.txt on the PC">
+    <div class="hint">The secret that lets only this app shut the PC down.</div>
   </div>
   <div class="field">
-    <label for="sStop">"Shut down PC" shortcut name</label>
-    <input id="sStop" autocapitalize="off" autocorrect="off" placeholder="Shut down PC">
-  </div>
-  <div class="field">
-    <label for="sScreen">"PC Screen" shortcut name</label>
-    <input id="sScreen" autocapitalize="off" autocorrect="off" placeholder="PC Screen">
-    <div class="hint">The monitor button runs this shortcut, which opens Moonlight.</div>
+    <label for="sScreenUrl">PC screen address (Moonlight Web)</label>
+    <input id="sScreenUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Same as PC address, with :8446">
+    <div class="hint">Leave empty to use your PC address with :8446 on the end. The monitor button opens the PC screen inside the app.</div>
   </div>
   <div class="field">
     <label for="sSystem">About me / instructions (sent with every chat)</label>
@@ -355,7 +352,7 @@
   <div class="screen-bar">
     <button id="screenClose" aria-label="Close screen">✕ Close</button>
     <span>PC screen</span>
-    <button id="screenFull">Full screen ↗</button>
+    <button id="screenFull">Open as page ↗</button>
   </div>
   <iframe id="screenFrame" title="PC screen" allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; keyboard-map; microphone" allowfullscreen></iframe>
 </div>
@@ -378,9 +375,8 @@
     haToken: "",
     haStart: "script.start_pc",
     haStop: "script.shutdown_pc",
-    startShortcut: "Start PC",
-    stopShortcut: "Shut down PC",
-    screenShortcut: "PC Screen",
+    screenUrl: "",
+    pcKey: "",
     system: "",
     think: false,
     learn: true,
@@ -624,7 +620,7 @@
       const age = Date.now() - pending.at;
       if (pending.type === "start") {
         if (up) { LS.set("homeai.pending", null); toast("PC is online — AI ready"); }
-        else if (age > START_TIMEOUT) { LS.set("homeai.pending", null); toast("PC didn't come online. Check the plug and BIOS setting."); }
+        else if (age > START_TIMEOUT) { LS.set("homeai.pending", null); toast("PC didn't come online. Check Wake-on-LAN and that the mini PC is on."); }
       } else if (pending.type === "stop") {
         if (!up && age > 5000) { LS.set("homeai.pending", null); }
         else if (age > STOP_TIMEOUT) { LS.set("homeai.pending", null); }
@@ -662,35 +658,61 @@
     pollTimer = setTimeout(refreshStatus, fast ? 3000 : 10000);
   }
 
-  function runShortcut(name) {
-    // Opens the iOS Shortcuts app and runs the named shortcut.
-    location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(name);
+  // Turning on goes through the always-on home server (home bridge now, Home Assistant later):
+  // both answer the same Home Assistant API call, so the app doesn't care which one it is.
+  const hasHome = () => !!(settings.haUrl || "").trim();
+  const homeBase = () => settings.haUrl.trim().replace(/\/+$/, "");
+  function homeHeaders(json) {
+    const h = { "X-Requested-With": "HomeAI" };
+    if (json) h["Content-Type"] = "application/json";
+    if ((settings.haToken || "").trim()) h.Authorization = "Bearer " + settings.haToken.trim();
+    return h;
   }
-
-  // Power through Home Assistant on the home server: no Shortcuts app.
-  const useHA = () => !!((settings.haUrl || "").trim() && (settings.haToken || "").trim());
+  const isNetErr = e => e.name === "AbortError" || /Failed to fetch|Load failed|NetworkError/i.test(e.message);
   async function runHAScript(entity) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const r = await fetch(settings.haUrl.trim().replace(/\/+$/, "") + "/api/services/script/turn_on", {
-        method: "POST", signal: ctrl.signal,
-        headers: { Authorization: "Bearer " + settings.haToken.trim(), "Content-Type": "application/json" },
+      const r = await fetch(homeBase() + "/api/services/script/turn_on", {
+        method: "POST", signal: ctrl.signal, headers: homeHeaders(true),
         body: JSON.stringify({ entity_id: entity })
       });
-      if (r.status === 401) throw new Error("Home Assistant refused the token. Check it in Settings.");
-      if (!r.ok) throw new Error("Home Assistant answered " + r.status + ". Is the script called " + entity + "?");
+      if (r.status === 401) throw new Error("The home server refused the key. Check it in Settings.");
+      if (!r.ok) {
+        let msg = ""; try { msg = (await r.json()).message || ""; } catch {}
+        throw new Error("The home server answered " + r.status + (msg ? ": " + msg : ". Is the script called " + entity + "?"));
+      }
     } catch (e) {
-      throw new Error(e.name === "AbortError" || /Failed to fetch|Load failed|NetworkError/i.test(e.message)
-        ? "Couldn't reach Home Assistant. Is the home server on and Tailscale connected?" : e.message);
+      throw new Error(isNetErr(e) ? "Couldn't reach the home server. Is the mini PC on and Tailscale connected?" : e.message);
     } finally { clearTimeout(t); }
   }
+
+  // Shutting down goes straight to the small power helper on the gaming PC (it's on, so it can answer).
+  const powerUrl = () => isLocal() ? "http://localhost:11600" : baseUrl() + "/power";
+  const pcHeaders = () => ({ "X-Requested-With": "HomeAI", Authorization: "Bearer " + (settings.pcKey || "").trim() });
+  async function pcPower(action) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const r = await fetch(powerUrl() + "/" + action, { method: "POST", signal: ctrl.signal, headers: pcHeaders() });
+      if (r.status === 401) throw new Error("The PC refused the power key. Check it in Settings.");
+      if (r.status === 404) throw new Error("The power helper isn't set up on the PC yet. See the setup guide.");
+      if (!r.ok) throw new Error("The PC refused to " + (action === "restart" ? "restart" : "shut down") + " (" + r.status + ").");
+    } catch (e) {
+      throw new Error(isNetErr(e) ? "Couldn't reach the power helper on the PC. Is it set up? See the setup guide." : e.message);
+    } finally { clearTimeout(t); }
+  }
+
   async function power(type) {
+    if (type === "start" && !hasHome()) {
+      toast("Turning the PC on needs the home server. Add its address in Settings.");
+      return;
+    }
     LS.set("homeai.pending", { type, at: Date.now() });
     setState(type === "start" ? "starting" : "stopping");
-    if (!useHA()) return runShortcut(type === "start" ? settings.startShortcut : settings.stopShortcut);
     try {
-      await runHAScript(type === "start" ? settings.haStart : settings.haStop);
+      if (type === "start") await runHAScript(settings.haStart || DEFAULTS.haStart);
+      else await pcPower("shutdown");
       toast(type === "start" ? "Starting your PC…" : "Shutting down your PC…");
     } catch (e) {
       try { localStorage.removeItem("homeai.pending"); } catch {}
@@ -762,7 +784,8 @@
           <h2>${starting ? 'Starting your PC. <span class="red">Hang tight.</span>' : stopping ? "Shutting down." : 'Your PC is off. <span class="red">Tap to start.</span>'}</h2>
           <p>${starting ? "This takes about a minute. The chat opens on its own once the AI is ready."
               : stopping ? "Give it a few seconds."
-              : "It boots and loads your AI, then the chat opens."}</p>
+              : hasHome() ? "It boots and loads your AI, then the chat opens."
+              : "Add the home server in Settings so this button can turn the PC on."}</p>
           ${starting ? '<button class="link small" id="cancelStart">Cancel waiting</button>' : ""}
           ${!starting && !stopping ? '<button class="link small" id="retryBtn">Already on? Check again</button>' : ""}
           ${mixedContentWarning()}
@@ -1233,9 +1256,8 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     $("sUrl").value = settings.url;
     $("sHaUrl").value = settings.haUrl || "";
     $("sHaToken").value = settings.haToken || "";
-    $("sStart").value = settings.startShortcut;
-    $("sStop").value = settings.stopShortcut;
-    $("sScreen").value = settings.screenShortcut;
+    $("sScreenUrl").value = settings.screenUrl || "";
+    $("sPcKey").value = settings.pcKey || "";
     $("sSystem").value = settings.system;
     $("sThink").checked = !!settings.think;
     $("sLearn").checked = settings.learn !== false;
@@ -1256,9 +1278,8 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       haToken: $("sHaToken").value.trim(),
       haStart: settings.haStart || DEFAULTS.haStart,
       haStop: settings.haStop || DEFAULTS.haStop,
-      startShortcut: $("sStart").value.trim() || DEFAULTS.startShortcut,
-      stopShortcut: $("sStop").value.trim() || DEFAULTS.stopShortcut,
-      screenShortcut: $("sScreen").value.trim() || DEFAULTS.screenShortcut,
+      screenUrl: $("sScreenUrl").value.trim().replace(/\/+$/, ""),
+      pcKey: $("sPcKey").value.trim(),
       system: $("sSystem").value,
       think: $("sThink").checked,
       learn: $("sLearn").checked,
@@ -1290,9 +1311,24 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
         settings = keep;
         out.textContent += ex && ex.ok ? " Extras (search, images, voice): working." : " Extras: couldn't connect. Check the key and that API keys are switched on in Open WebUI.";
       }
+      const keepS = settings; settings = Object.assign({}, settings, { pcKey: form.pcKey });
+      const ph = await fetch(powerUrl() + "/check", { cache: "no-store", headers: pcHeaders() }).catch(() => null);
+      settings = keepS;
+      out.textContent += ph && ph.ok ? " Shutdown from the app: working."
+        : ph && ph.status === 401 ? " Shutdown from the app: the PC power key is wrong."
+        : " Shutdown from the app: power helper not set up on the PC yet.";
     } else {
       out.style.color = "var(--danger)";
       out.textContent = "Couldn't connect. Check the PC is on, Tailscale is connected and the address is right.";
+    }
+    const form = readSettingsForm();
+    if (form.haUrl) {
+      const keep = settings; settings = Object.assign({}, settings, form);
+      const hs = await fetch(homeBase() + "/api/", { cache: "no-store", headers: homeHeaders(false) }).catch(() => null);
+      settings = keep;
+      out.textContent += hs && hs.ok ? " Home server (turns the PC on): working."
+        : hs && hs.status === 401 ? " Home server: the key was refused."
+        : " Home server: couldn't connect. Is the mini PC on and Tailscale connected?";
     }
     settings = prev;
   };
@@ -1312,16 +1348,26 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     chats = []; currentId = null; saveChats(); renderList(); closeAll(); render();
   };
 
-  // ---------- PC screen (Moonlight-Web) ----------
-  // Opens Moonlight (Sunshine stream) through the "PC Screen" shortcut.
-  function openScreen() { runShortcut(settings.screenShortcut || DEFAULTS.screenShortcut); }
+  // ---------- PC screen (Moonlight Web) ----------
+  // Shows the PC's screen inside the app: Moonlight Web streams Sunshine to the browser.
+  function screenUrl() {
+    if ((settings.screenUrl || "").trim()) return settings.screenUrl.trim();
+    if (isLocal()) return "http://localhost:8080";
+    try { const u = new URL(settings.url); return u.protocol + "//" + u.hostname + ":8446"; } catch { return ""; }
+  }
+  function openScreen() {
+    const u = screenUrl();
+    if (!u) { toast("Add the PC screen address in Settings."); return; }
+    $("screenFrame").src = u;
+    $("screen").hidden = false;
+  }
   function closeScreen() {
     $("screen").hidden = true;
     $("screenFrame").src = "about:blank"; // ends the stream so it stops using the GPU and data
   }
   $("screenClose").onclick = closeScreen;
-  // If the embedded view ever misbehaves, this opens it in iOS's in-app browser instead.
-  $("screenFull").onclick = () => { const u = settings.screenUrl; closeScreen(); location.href = u; };
+  // If the embedded view ever misbehaves, this opens Moonlight Web as its own page instead.
+  $("screenFull").onclick = () => { const u = screenUrl(); closeScreen(); location.href = u; };
 
   // ---------- Helpers ----------
   function shortModel(m) { return m.split("/").pop().replace(/-abliterated/i, "").replace(/:.*$/, ""); }
