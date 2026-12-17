@@ -13,6 +13,7 @@ How the pieces fit:
 ## Try it today on the PC (2 minutes)
 
 1. Install Ollama and run: ollama run huihui_ai/Qwen3.8-abliterated:27b-q2_K
+   For coding, photos and picture models, see [MODELS.md](MODELS.md). Switch models in the app by tapping the status bar.
 2. Open index.html from this folder in Chrome on the PC.
 3. It connects to http://localhost:11434 by default, so you can chat straight away.
 
