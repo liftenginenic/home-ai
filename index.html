@@ -1304,7 +1304,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     const old = settings.model;
     closeAll();
     if (sameModel(name, old)) return;
-    settings = Object.assign({}, settings, { model: name }); LS.set("homeai.settings", settings);
+    settings = Object.assign({}, settings, { model: name }); LS.set("homeai.settings", settings); shareSettings();
     setState(state);
     // Free the graphics card from the old model so the new one loads fast.
     try { await fetch(baseUrl() + "/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: old, keep_alive: 0 }) }); } catch {}
@@ -1354,7 +1354,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     };
   }
   $("saveBtn").onclick = () => {
-    settings = readSettingsForm(); LS.set("homeai.settings", settings);
+    settings = readSettingsForm(); LS.set("homeai.settings", settings); shareSettings();
     closeAll(); toast("Saved"); updateModes(); refreshStatus();
   };
   $("testBtn").onclick = async () => {
@@ -1440,6 +1440,41 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   function toast(t) {
     const el = $("toast"); el.textContent = t; el.classList.add("show");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  // ---------- Inside the Home dashboard ----------
+  // iPhone Safari wipes the saved data of an app shown inside another site, so the dashboard
+  // keeps a copy of these settings and hands them back every time it opens the app.
+  // Only a dashboard on your own PC or Tailscale network is trusted with them.
+  const embedded = window.parent !== window;
+  let parentOrigin = null;
+  function trustedParent(origin) {
+    try {
+      const u = new URL(origin);
+      return (u.protocol === "https:" && u.hostname.endsWith(".ts.net"))
+        || /^(maschine|localhost|127\.0\.0\.1)$/i.test(u.hostname)
+        || /^100\.\d+\.\d+\.\d+$/.test(u.hostname);
+    } catch { return false; }
+  }
+  function cleanSettings(s) {
+    const out = {};
+    for (const k of Object.keys(DEFAULTS)) if (s && typeof s[k] === typeof DEFAULTS[k]) out[k] = s[k];
+    return out;
+  }
+  function shareSettings() {
+    if (embedded && parentOrigin) window.parent.postMessage({ type: "homeai-save", settings }, parentOrigin);
+  }
+  if (embedded) {
+    window.addEventListener("message", e => {
+      if (e.source !== window.parent || !trustedParent(e.origin) || !e.data || e.data.type !== "homeai-settings") return;
+      parentOrigin = e.origin;
+      const s = cleanSettings(e.data.settings);
+      if (!s.url) { if (settings.url !== DEFAULTS.url) shareSettings(); return; } // dashboard has no copy yet: give it ours
+      settings = Object.assign({}, DEFAULTS, s);
+      LS.set("homeai.settings", settings);
+      updateModes(); refreshStatus();
+    });
+    window.parent.postMessage({ type: "homeai-hello" }, "*");
   }
 
   // ---------- Boot ----------
