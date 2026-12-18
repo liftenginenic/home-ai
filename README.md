@@ -209,6 +209,30 @@ Two switches appear above the message box:
 - Create image: describe a picture and ComfyUI makes it (ComfyUI must be open on the PC).
 Every reply gets a "Read aloud" button that speaks it with the Kokoro voice.
 
+Voice chat (the wave button next to Send, like Claude's voice mode):
+talk, and it answers out loud while it's still writing the reply. It notices when you stop
+talking (about a second of quiet). Tap the circle to cut it off or to send early; the mic button
+pauses listening. The conversation is saved in the current chat (and uses its project, if any).
+- Listening uses Open WebUI's built-in Whisper (speech to text), so your voice stays on your machines.
+  Check it once: Admin Panel → Settings → Audio → Speech-to-Text Engine "Whisper (Local)",
+  model "base" (fast) or "small" (more accurate). The first use downloads the model.
+- Speaking uses the same Kokoro voice as Read aloud.
+- The phone asks for the microphone the first time. In the Home dashboard the AI panel already
+  allows the microphone.
+
+## Projects
+
+Like Claude Projects: menu → Projects → New project. A project has a name, instructions and
+files. Every chat started in the project ("New chat in this project") gets the instructions and
+the files sent along with your normal About me and memory.
+- Files: text files (txt, md, csv, json, code) or pasted text ("Add text"). For a PDF or Word file,
+  copy its text into Add text. Up to 200K characters per file.
+- About 9,000 characters of files fit in one message (the bar under Files shows how much). Longer
+  files are cut into pieces and the AI gets the pieces that best match what you're asking.
+- Projects sync between devices through the same chat sync on the PC (section 8), saved as one
+  extra record called "homeai-projects". No update to home-ai-storage.exe is needed.
+- Deleting a project keeps its chats, as normal chats.
+
 
 ## 10. Later: host the app on the mini PC (private, Tailscale only)
 

@@ -239,6 +239,66 @@
   .model-row code { font-family: var(--mono); font-size: 12px; user-select: all; -webkit-user-select: all; }
   .model-row .tick { font-weight: 600; color: var(--accent); }
   .model-group { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 18px 0 8px; }
+  /* Projects (like Claude Projects: instructions + files + chats grouped together) */
+  .tabs { display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--pill); }
+  .tabs button { flex: 1; padding: 8px 10px; border-radius: var(--pill); font-size: 14px; font-weight: 500; color: var(--muted); transition: background .2s, color .2s; }
+  .tabs button.on { background: var(--active); color: var(--text); box-shadow: var(--shadow-sm); }
+  .chat-item .tag, .proj-row .tag { flex: none; font-size: 11px; color: var(--faint); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .proj-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 10px; border-radius: 12px; color: var(--muted); font-size: 15px; transition: background .2s; }
+  .proj-row:hover { background: var(--panel-2); }
+  .proj-row.active { background: var(--active); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
+  .proj-row svg { width: 17px; height: 17px; flex: none; color: var(--faint); }
+  .proj-row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list-empty { color: var(--faint); font-size: 14px; padding: 10px; }
+  .project { max-width: 640px; margin: 0 auto; padding: 4px 4px 30px; }
+  .project h2 { margin: 6px 0 4px; font-size: 32px; line-height: 1.1; cursor: text; word-wrap: break-word; }
+  .project .about { color: var(--muted); margin: 0 0 18px; cursor: text; }
+  .project .about.blank { color: var(--faint); font-style: italic; }
+  .project .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-sm); padding: 14px 16px; margin-bottom: 14px; }
+  .project .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .project .card-head .eyebrow { margin: 0; }
+  .project .card .hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .project textarea { width: 100%; min-height: 110px; resize: vertical; background: rgba(0,0,0,.2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; outline: 0; line-height: 1.45; }
+  .project textarea:focus { border-color: var(--line-strong); }
+  .project input.name-in { width: 100%; background: rgba(0,0,0,.2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 13px; outline: 0; margin-bottom: 8px; }
+  .pill-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; font-size: 13px; font-weight: 500; border: 1px solid var(--line); border-radius: var(--pill); background: var(--panel); color: var(--text); }
+  .pill-btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  .pill-btn svg { width: 15px; height: 15px; }
+  .new-in-proj { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 13px 16px; margin: 0 0 14px; background: var(--accent); color: var(--accent-ink); font-weight: 600; border-radius: var(--r-sm); box-shadow: var(--shadow-sm); }
+  .file-row, .pchat-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--text); }
+  .file-row:last-child, .pchat-row:last-child { border-bottom: 0; }
+  .file-row .nm, .pchat-row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .file-row .sz, .pchat-row .sz { flex: none; font-size: 12px; color: var(--faint); font-family: var(--mono); }
+  .file-row button.x { color: var(--faint); padding: 0 6px; font-size: 12px; }
+  .meter { height: 5px; border-radius: 3px; background: var(--active); overflow: hidden; margin-top: 10px; }
+  .meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .proj-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px; padding: 5px 12px; font-size: 13px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: var(--pill); background: var(--panel); max-width: 100%; }
+  .proj-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .proj-chip svg { width: 14px; height: 14px; flex: none; }
+  .danger-link { color: var(--danger); font-size: 14px; font-weight: 500; padding: 6px 0; }
+  /* Voice chat: full-screen, talk and it answers out loud */
+  .voice { position: fixed; inset: 0; z-index: 25; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: calc(var(--safe-top) + 18px) 22px calc(var(--safe-bottom) + 26px); background: rgba(8,8,9,.9);
+    backdrop-filter: blur(30px) saturate(140%); -webkit-backdrop-filter: blur(30px) saturate(140%); }
+  .voice .top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .voice .top .eyebrow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .voice .mid { flex: 1; width: 100%; max-width: 460px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; min-height: 0; }
+  .orb { --lvl: 0; width: 180px; height: 180px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 50% 38%, #ffffff 0%, #d9d9de 38%, #8c8c94 75%, #3a3a40 100%);
+    box-shadow: 0 0 calc(40px + var(--lvl) * 90px) rgba(255,255,255,calc(.14 + var(--lvl) * .35)), 0 0 0 calc(8px + var(--lvl) * 22px) rgba(255,255,255,.05);
+    transform: scale(calc(.92 + var(--lvl) * .16)); transition: transform .08s linear, box-shadow .08s linear; }
+  .voice[data-state="thinking"] .orb { animation: breathe 1.6s infinite ease-in-out; }
+  .voice[data-state="paused"] .orb, .voice[data-state="idle"] .orb { opacity: .45; }
+  @keyframes breathe { 50% { transform: scale(.86); opacity: .7; } }
+  .voice .state { font-size: 22px; font-weight: 600; color: var(--text); letter-spacing: -0.03em; text-align: center; }
+  .voice .said { font-size: 15px; color: var(--muted); text-align: center; max-height: 30vh; overflow-y: auto; line-height: 1.45; width: 100%; }
+  .voice .said b { color: var(--text); font-weight: 500; }
+  .voice .controls { display: flex; gap: 18px; align-items: center; }
+  .voice .ctl { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--line); color: var(--text); box-shadow: var(--shadow-sm); }
+  .voice .ctl svg { width: 24px; height: 24px; }
+  .voice .ctl.end { background: var(--danger); color: #1a0509; border-color: transparent; }
+  .voice .ctl.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .voice .tiny { font-size: 13px; color: var(--faint); text-align: center; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -280,6 +340,9 @@
     </button>
     <input type="file" id="fileInput" accept="image/*" hidden>
     <textarea id="input" rows="1" placeholder="Message your AI"></textarea>
+    <button class="icon-btn" id="voiceBtn" aria-label="Voice chat" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>
+    </button>
     <button class="send" id="sendBtn" aria-label="Send" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
     </button>
@@ -290,11 +353,16 @@
 
 <nav class="drawer" id="drawer">
   <div class="brand">Home AI<span class="red">.</span></div>
+  <div class="tabs" role="tablist">
+    <button id="tabChats" class="on" role="tab">Chats</button>
+    <button id="tabProjects" role="tab">Projects</button>
+  </div>
   <button class="new" id="newChatBtn">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-    New chat
+    <span id="newLabel">New chat</span>
   </button>
   <div class="list" id="chatList"></div>
+  <input type="file" id="projFileInput" multiple hidden>
   <div class="bottom">
     <button id="freeBtn">Free up PC (unload AI)</button>
     <button id="settingsBtn">Settings</button>
@@ -408,6 +476,29 @@
   <iframe id="screenFrame" title="PC screen" allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; keyboard-map; microphone" allowfullscreen></iframe>
 </div>
 
+<div class="voice" id="voice" hidden data-state="idle">
+  <div class="top">
+    <div class="eyebrow" id="voiceWhere">Voice chat</div>
+    <button class="pill-btn" id="voiceToChat">Show chat</button>
+  </div>
+  <div class="mid">
+    <button class="orb" id="voiceOrb" aria-label="Talk"></button>
+    <div class="state" id="voiceState">Starting…</div>
+    <div class="said" id="voiceSaid"></div>
+  </div>
+  <div>
+    <div class="controls">
+      <button class="ctl" id="voiceMute" aria-label="Pause listening">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <button class="ctl end" id="voiceEnd" aria-label="End voice chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="tiny" id="voiceTip" style="margin-top:14px">Tap the circle to interrupt or to send early.</div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -449,6 +540,52 @@
   const saveSyncState = () => { LS.set("homeai.dirty", [...dirty]); LS.set("homeai.pendingDel", [...pendingDel]); };
   const saveMemoryLocal = () => LS.set("homeai.memory", memory);
 
+  // ---------- Projects (like Claude Projects) ----------
+  // A project = a name, instructions, and files (text). Chats started in a project get its
+  // instructions and the relevant parts of its files sent along. Chats keep a projectId.
+  // Projects sync to the PC through the same chat storage, as one special record (PROJ_ID),
+  // so home-ai-storage.exe needs no update. Deleted projects leave a timestamp in `deleted`
+  // so other devices drop them too.
+  const PROJ_ID = "homeai-projects";
+  // What the main area shows: a chat, or a project's page. drawerTab: which list the side menu shows.
+  let view = LS.get("homeai.view", { type: "chat" });
+  let drawerTab = view.type === "project" ? "projects" : "chats";
+  const saveView = () => LS.set("homeai.view", view);
+  let projects = LS.get("homeai.projects", { list: [], deleted: {}, updated: 0 });
+  projects.deleted = projects.deleted || {};
+  let projDirty = LS.get("homeai.projDirty", false);
+  const saveProjects = () => { LS.set("homeai.projects", projects); LS.set("homeai.projDirty", projDirty); };
+  const projectById = id => projects.list.find(p => p.id === id);
+  function touchProject(p) {
+    p.updated = Date.now(); projects.updated = p.updated; projDirty = true; saveProjects();
+    clearTimeout(touchProject.t); touchProject.t = setTimeout(pushProjects, 800); // edits come in bursts while typing
+  }
+  async function pushProjects() {
+    if (!storeOk || !projDirty) return;
+    const rec = { id: PROJ_ID, title: "Home AI projects (app data, not a chat)", updated: projects.updated || Date.now(),
+      messages: [{ role: "system", content: "Projects data used by Home AI." }], projects: projects.list, deleted: projects.deleted };
+    try {
+      const r = await putJSON("/api/chats/" + PROJ_ID, rec);
+      if (r.ok) { projDirty = false; saveProjects(); }
+      else if (r.status === 409) { mergeProjects(await r.json()); await putJSON("/api/chats/" + PROJ_ID, Object.assign(rec, { projects: projects.list, deleted: projects.deleted, updated: Date.now() })); projDirty = false; saveProjects(); }
+    } catch {}
+  }
+  // Two devices may both have changed things: keep the newest copy of each project.
+  function mergeProjects(rec) {
+    if (!rec || !Array.isArray(rec.projects)) return false;
+    const before = JSON.stringify(projects.list);
+    const deleted = Object.assign({}, rec.deleted || {}, projects.deleted);
+    for (const [id, t] of Object.entries(rec.deleted || {})) deleted[id] = Math.max(t, projects.deleted[id] || 0);
+    const byId = new Map(projects.list.map(p => [p.id, p]));
+    for (const rp of rec.projects) { const lp = byId.get(rp.id); if (!lp || (rp.updated || 0) > (lp.updated || 0)) byId.set(rp.id, rp); }
+    projects.list = [...byId.values()].filter(p => !(deleted[p.id] && deleted[p.id] >= (p.updated || 0)))
+      .sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    projects.deleted = deleted;
+    projects.updated = Math.max(projects.updated || 0, rec.updated || 0);
+    saveProjects();
+    return JSON.stringify(projects.list) !== before;
+  }
+
   async function store(path, opts = {}) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), opts.timeout || 8000);
@@ -480,6 +617,7 @@
     try { await putJSON("/api/memory", memory); } catch {}
   }
 
+  let projRedraw = false;
   async function syncAll() {
     if (syncing) return;
     syncing = true;
@@ -497,6 +635,9 @@
       const deleted = list.deleted || {};
       // Chats deleted on another device disappear here too (unless edited here since).
       chats = chats.filter(c => !(deleted[c.id] && deleted[c.id] >= c.updated && !(busy && c.id === currentId)));
+      const projSum = list.chats.find(x => x.id === PROJ_ID);
+      list.chats = list.chats.filter(x => x.id !== PROJ_ID);
+      chats = chats.filter(c => c.id !== PROJ_ID);
       const remote = new Map(list.chats.map(x => [x.id, x]));
       for (const sum of list.chats) {
         if (pendingDel.has(sum.id) || (busy && sum.id === currentId)) continue;
@@ -513,6 +654,12 @@
       chats.sort((a, b) => b.updated - a.updated);
       if (!chats.find(c => c.id === currentId)) currentId = chats[0]?.id || null;
       saveChats();
+      // Projects: merge the PC's copy with ours, then send ours back if it has anything newer.
+      if (projSum && (projSum.updated || 0) > 0) {
+        const r = await store("/api/chats/" + PROJ_ID);
+        if (r.ok && mergeProjects(await r.json()) && view.type === "project" && !busy) projRedraw = true;
+      }
+      if (projDirty || !projSum || (projects.updated || 0) > (projSum.updated || 0)) { projDirty = projDirty || projects.list.length > 0 || Object.keys(projects.deleted).length > 0; await pushProjects(); }
       // Memory: newest copy wins.
       const m = await (await store("/api/memory")).json();
       if ((m.updated || 0) > (memory.updated || 0)) { memory = { facts: m.facts || [], updated: m.updated }; saveMemoryLocal(); }
@@ -521,7 +668,8 @@
     finally {
       syncing = false;
       const after = JSON.stringify(chats.map(c => [c.id, c.updated, c.messages.length]));
-      if (after !== before && !busy) { renderList(); render(); }
+      if ((after !== before || projRedraw) && !busy && !editingProject()) { renderList(); render(); }
+      projRedraw = false;
     }
   }
 
@@ -792,21 +940,52 @@
 
   // ---------- Chats ----------
   const current = () => chats.find(c => c.id === currentId);
-  function newChat() {
+  // projectId: start the chat inside that project (or none for a normal chat).
+  function newChat(projectId) {
     const c = { id: Date.now().toString(36), title: "New chat", messages: [], updated: Date.now() };
-    chats.unshift(c); currentId = c.id; saveChats(); renderList(); render();
+    if (projectId) c.projectId = projectId;
+    chats.unshift(c); currentId = c.id; view = { type: "chat" }; saveView(); saveChats(); renderList(); render();
+    if (projectId) setTimeout(() => input.focus(), 50);
   }
   function ensureChat() { if (!current()) newChat(); return current(); }
+  function openChat(id) {
+    if (busy && id !== currentId) { toast("Wait for the reply to finish first"); return; }
+    currentId = id; view = { type: "chat" }; saveView(); saveChats(); closeAll(); renderList(); render();
+  }
+  function openProject(id) {
+    if (busy) { toast("Wait for the reply to finish first"); return; }
+    view = { type: "project", id }; saveView(); closeAll(); renderList(); render();
+  }
+
+  const folderSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 
   function renderList() {
     const list = $("chatList");
     list.innerHTML = "";
+    $("tabChats").classList.toggle("on", drawerTab === "chats");
+    $("tabProjects").classList.toggle("on", drawerTab === "projects");
+    $("newLabel").textContent = drawerTab === "projects" ? "New project" : "New chat";
+    if (drawerTab === "projects") {
+      if (!projects.list.length) list.innerHTML = '<div class="list-empty">No projects yet. A project keeps instructions, files and chats together, like Claude Projects.</div>';
+      projects.list.forEach(p => {
+        const row = document.createElement("button");
+        row.className = "proj-row" + (view.type === "project" && view.id === p.id ? " active" : "");
+        const n = chats.filter(c => c.projectId === p.id).length;
+        row.innerHTML = folderSvg + '<span class="nm"></span><span class="tag">' + (n ? n + " chat" + (n === 1 ? "" : "s") : "") + "</span>";
+        row.querySelector(".nm").textContent = p.name;
+        row.onclick = () => openProject(p.id);
+        list.append(row);
+      });
+      return;
+    }
     chats.forEach(c => {
       const row = document.createElement("div");
-      row.className = "chat-item" + (c.id === currentId ? " active" : "");
+      row.className = "chat-item" + (c.id === currentId && view.type === "chat" ? " active" : "");
       const open = document.createElement("button");
       open.className = "open"; open.textContent = c.title;
-      open.onclick = () => { currentId = c.id; saveChats(); closeAll(); renderList(); render(); };
+      open.onclick = () => openChat(c.id);
+      const pr = c.projectId && projectById(c.projectId);
+      if (pr) { const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = pr.name; row.append(open, tag); }
       const del = document.createElement("button");
       del.className = "del"; del.textContent = "✕"; del.setAttribute("aria-label", "Delete chat");
       del.onclick = () => {
@@ -816,7 +995,8 @@
         if (currentId === c.id) currentId = chats[0]?.id || null;
         saveChats(); renderList(); render();
       };
-      row.append(open, del); list.append(row);
+      if (pr) row.append(del); else row.append(open, del);
+      list.append(row);
     });
   }
 
@@ -825,6 +1005,11 @@
 
   function render() {
     if (busy) return; // don't wipe a streaming reply
+    if (view.type === "project") {
+      const p = projectById(view.id);
+      if (p) { footer.hidden = true; renderProject(p); return; }
+      view = { type: "chat" }; saveView();
+    }
     if (state !== "online") {
       footer.hidden = true;
       if (state === "unknown") { main.innerHTML = '<div class="gate"><p>Checking your PC…</p></div>'; return; }
@@ -849,13 +1034,220 @@
     }
     footer.hidden = false;
     const c = current();
+    const pr = c && c.projectId && projectById(c.projectId);
     if (!c || !c.messages.length) {
-      main.innerHTML = `<div class="empty-chat"><div><div class="eyebrow">Home AI</div><h2>Ask anything. <span class="red">It stays here.</span></h2><p>Private chat with the AI on your PC.</p></div></div>`;
+      main.innerHTML = pr
+        ? `<div class="empty-chat"><div><div class="eyebrow">Project</div><h2>${esc(pr.name)}<span class="red">.</span></h2><p>This chat uses the project's instructions${pr.files.length ? " and " + pr.files.length + " file" + (pr.files.length === 1 ? "" : "s") : ""}.</p></div></div>`
+        : `<div class="empty-chat"><div><div class="eyebrow">Home AI</div><h2>Ask anything. <span class="red">It stays here.</span></h2><p>Private chat with the AI on your PC.</p></div></div>`;
+      if (pr) main.querySelector(".empty-chat > div").prepend(projChip(pr));
       return;
     }
     main.innerHTML = "";
+    if (pr) main.append(projChip(pr));
     c.messages.forEach(m => main.append(msgEl(m)));
     scrollDown();
+  }
+
+
+  // ---------- Project page ----------
+  const PROJECT_BUDGET = 9000;      // characters of project files sent per message (~2.3K tokens)
+  const FILE_MAX = 200000, PROJECT_FILES_MAX = 600000; // keeps the phone's storage and the sync small
+  let editField = null;             // "name" | "about" while that field is being edited
+  const kb = n => n < 1000 ? n + " ch" : (n / 1000).toFixed(n < 10000 ? 1 : 0) + "K ch";
+  const editingProject = () => view.type === "project" && main.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+
+  function projChip(p) {
+    const b = document.createElement("button");
+    b.className = "proj-chip"; b.innerHTML = folderSvg + "<span></span>";
+    b.querySelector("span").textContent = p.name;
+    b.onclick = () => openProject(p.id);
+    return b;
+  }
+
+  function newProject() {
+    const p = { id: "p" + Date.now().toString(36), name: "New project", about: "", instructions: "", files: [], created: Date.now(), updated: Date.now() };
+    projects.list.unshift(p); touchProject(p);
+    editField = "name"; drawerTab = "projects"; openProject(p.id);
+  }
+
+  function deleteProject(p) {
+    if (!confirm(`Delete the project "${p.name}"? Its chats stay, as normal chats.`)) return;
+    projects.list = projects.list.filter(x => x.id !== p.id);
+    projects.deleted[p.id] = Date.now(); projects.updated = Date.now(); projDirty = true; saveProjects(); pushProjects();
+    chats.forEach(c => { if (c.projectId === p.id) delete c.projectId; });
+    saveChats(); view = { type: "chat" }; saveView(); renderList(); render();
+  }
+
+  function renderProject(p) {
+    const pchats = chats.filter(c => c.projectId === p.id);
+    const total = p.files.reduce((n, f) => n + f.text.length, 0);
+    const fits = total ? Math.min(100, Math.round(PROJECT_BUDGET / total * 100)) : 0;
+    main.innerHTML = `
+      <div class="project">
+        <button class="link small" id="pBack">‹ All projects</button>
+        <div class="eyebrow" style="margin-top:14px">Project</div>
+        ${editField === "name" ? '<input class="name-in" id="pNameIn" maxlength="60" style="font-size:22px;font-weight:600">' : '<h2 id="pName" title="Tap to rename"></h2>'}
+        ${editField === "about" ? '<input class="name-in" id="pAboutIn" maxlength="200" placeholder="What is this project about?">' : '<p class="about" id="pAbout" title="Tap to edit"></p>'}
+        <button class="new-in-proj" id="pNew"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New chat in this project</button>
+        <div class="card">
+          <div class="card-head"><div class="eyebrow">Instructions</div></div>
+          <textarea id="pInstr" placeholder="How the AI should work in this project. e.g. You're helping me plan the home server. Answer with exact commands for Windows PowerShell."></textarea>
+          <div class="hint">Sent with every chat in this project, on top of your About me and memory.</div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="eyebrow">Files</div>
+            <div style="display:flex;gap:6px">
+              <button class="pill-btn" id="pAddText">Add text</button>
+              <button class="pill-btn primary" id="pAddFile">Add file</button>
+            </div>
+          </div>
+          <div id="pTextForm" hidden style="margin-bottom:10px">
+            <input class="name-in" id="pTextName" maxlength="80" placeholder="Name, e.g. Car details">
+            <textarea id="pTextBody" placeholder="Paste or type anything the AI should know: notes, a PDF's text, an email…"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px"><button class="pill-btn" id="pTextCancel">Cancel</button><button class="pill-btn primary" id="pTextSave">Save</button></div>
+          </div>
+          <div id="pFiles"></div>
+          ${total ? `<div class="meter"><i style="width:${fits}%"></i></div>
+          <div class="hint">${total <= PROJECT_BUDGET ? "All files are sent with every message." : `About ${fits}% fits in one message, so the AI gets the parts that match what you ask.`}</div>`
+          : '<div class="hint">Text files (notes, Markdown, CSV, code). For a PDF or Word file, copy its text into Add text.</div>'}
+        </div>
+        <div class="card">
+          <div class="card-head"><div class="eyebrow">Chats</div><span class="sz" style="font-size:12px;color:var(--faint)">${pchats.length || ""}</span></div>
+          <div id="pChats"></div>
+        </div>
+        <button class="danger-link" id="pDel">Delete project</button>
+      </div>`;
+
+    // Name and description: tap to edit, Enter or tapping away saves.
+    const nameEl = $("pName"), aboutEl = $("pAbout");
+    if (nameEl) { nameEl.innerHTML = esc(p.name) + '<span class="red">.</span>'; nameEl.onclick = () => { editField = "name"; render(); }; }
+    if (aboutEl) { aboutEl.textContent = p.about || "Add a short description"; aboutEl.classList.toggle("blank", !p.about); aboutEl.onclick = () => { editField = "about"; render(); }; }
+    for (const [id, key, fallback] of [["pNameIn", "name", "Untitled project"], ["pAboutIn", "about", ""]]) {
+      const el = $(id); if (!el) continue;
+      el.value = p[key]; el.focus(); if (key === "name" && p.name === "New project") el.select();
+      let done = false;
+      const finish = () => {
+        if (done) return; done = true;
+        const v = el.value.trim() || fallback;
+        if (v !== p[key]) { p[key] = v; touchProject(p); }
+        editField = null; renderList(); render();
+      };
+      el.onblur = finish;
+      el.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } if (e.key === "Escape") { el.value = p[key]; el.blur(); } };
+    }
+
+    const instr = $("pInstr");
+    instr.value = p.instructions || "";
+    instr.oninput = () => { p.instructions = instr.value; touchProject(p); };
+
+    $("pBack").onclick = () => { drawerTab = "projects"; renderList(); drawer.classList.add("open"); scrim.classList.add("open"); };
+    $("pNew").onclick = () => newChat(p.id);
+    $("pDel").onclick = () => deleteProject(p);
+    $("pAddFile").onclick = () => { $("projFileInput").dataset.project = p.id; $("projFileInput").click(); };
+    $("pAddText").onclick = () => { $("pTextForm").hidden = false; $("pTextName").focus(); };
+    $("pTextCancel").onclick = () => { $("pTextForm").hidden = true; };
+    $("pTextSave").onclick = () => {
+      const text = $("pTextBody").value.trim();
+      if (!text) { toast("Nothing to save yet"); return; }
+      if (addProjectFile(p, ($("pTextName").value.trim() || "Note") , text)) render();
+    };
+
+    const fl = $("pFiles");
+    if (!p.files.length) fl.innerHTML = '<div class="list-empty" style="padding:6px 0">No files yet.</div>';
+    p.files.forEach(f => {
+      const row = document.createElement("div"); row.className = "file-row";
+      row.innerHTML = '<span class="nm"></span><span class="sz">' + kb(f.text.length) + '</span><button class="x" aria-label="Remove file">✕</button>';
+      row.querySelector(".nm").textContent = f.name;
+      row.querySelector(".x").onclick = () => {
+        if (!confirm(`Remove "${f.name}" from this project?`)) return;
+        p.files = p.files.filter(x => x.id !== f.id); touchProject(p); render();
+      };
+      fl.append(row);
+    });
+
+    const cl = $("pChats");
+    if (!pchats.length) cl.innerHTML = '<div class="list-empty" style="padding:6px 0">No chats yet. Start one above.</div>';
+    pchats.forEach(c => {
+      const row = document.createElement("button"); row.className = "pchat-row"; row.style.width = "100%";
+      row.innerHTML = '<span class="nm"></span><span class="sz">' + new Date(c.updated).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + "</span>";
+      row.querySelector(".nm").textContent = c.title;
+      row.onclick = () => openChat(c.id);
+      cl.append(row);
+    });
+  }
+
+  function addProjectFile(p, name, text) {
+    text = text.replace(/\r\n/g, "\n");
+    if (text.length > FILE_MAX) { toast(`"${name}" is too big (over 200K characters). Split it or add the important part.`); return false; }
+    const used = p.files.reduce((n, f) => n + f.text.length, 0);
+    if (used + text.length > PROJECT_FILES_MAX) { toast("This project's files are full. Remove one first."); return false; }
+    const same = p.files.find(f => f.name === name);
+    if (same) { same.text = text; same.added = Date.now(); }
+    else p.files.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, text, added: Date.now() });
+    touchProject(p);
+    toast(same ? `Updated "${name}"` : `Added "${name}"`);
+    return true;
+  }
+
+  $("projFileInput").onchange = async e => {
+    const p = projectById(e.target.dataset.project);
+    const files = [...e.target.files]; e.target.value = "";
+    if (!p) return;
+    for (const f of files) {
+      if (f.size > FILE_MAX * 4) { toast(`"${f.name}" is too big`); continue; }
+      let text = "";
+      try { text = await f.text(); } catch { toast(`Couldn't read "${f.name}"`); continue; }
+      // Only plain text: a PDF, Word file or picture reads as gibberish, so it's refused.
+      const bad = (text.match(/[\u0000\uFFFD]/g) || []).length;
+      if (/^%PDF|^PK\u0003\u0004/.test(text) || bad > text.length / 100) {
+        toast(`"${f.name}" isn't a text file. Copy its text into Add text instead.`); continue;
+      }
+      addProjectFile(p, f.name, text);
+    }
+    if (view.type === "project") render();
+  };
+
+  // The project's part of the instructions: its instructions plus the files (or the parts of
+  // them that match the latest messages, when they're too long to send whole).
+  const STOP = new Set("the and for are but not you your with this that have from was what when where which who why how can could would should about into than then them they their there here just like also only some more most very will shall does did done its it's i'm i've don't".split(" "));
+  function projectContext(p, query) {
+    const out = [`You're working inside the user's project "${p.name}".` + (p.about ? " About it: " + p.about : "")];
+    if ((p.instructions || "").trim()) out.push("Project instructions (follow these):\n" + p.instructions.trim());
+    if (!p.files.length) return out.join("\n\n");
+    const total = p.files.reduce((n, f) => n + f.text.length, 0);
+    let body;
+    if (total <= PROJECT_BUDGET) {
+      body = p.files.map(f => `=== ${f.name} ===\n${f.text.trim()}`).join("\n\n");
+    } else {
+      // Cut files into pieces of about 1,200 characters at paragraph breaks.
+      const pieces = [];
+      p.files.forEach((f, fi) => {
+        let cur = "";
+        const flush = () => { if (cur.trim()) pieces.push({ fi, i: pieces.length, name: f.name, text: cur.trim() }); cur = ""; };
+        for (const para of f.text.split(/\n\s*\n/)) {
+          if (cur.length + para.length > 1200) flush();
+          if (para.length > 1200) { for (let k = 0; k < para.length; k += 1200) { cur = para.slice(k, k + 1200); flush(); } }
+          else cur += (cur ? "\n\n" : "") + para;
+        }
+        flush();
+      });
+      // Score each piece by how many words from the latest messages it contains.
+      const words = [...new Set((query.toLowerCase().match(/[a-z0-9][a-z0-9'-]{2,}/g) || []).filter(w => !STOP.has(w)))];
+      pieces.forEach(pc => {
+        const t = (pc.name + " " + pc.text).toLowerCase();
+        pc.score = words.reduce((n, w) => n + Math.min(3, t.split(w).length - 1) * (w.length > 5 ? 2 : 1), 0);
+      });
+      const ranked = pieces.slice().sort((a, b) => b.score - a.score || a.i - b.i);
+      const picked = []; let used = 0;
+      for (const pc of ranked) { if (used + pc.text.length > PROJECT_BUDGET) continue; picked.push(pc); used += pc.text.length; }
+      picked.sort((a, b) => a.i - b.i);
+      let last = null;
+      body = picked.map(pc => { const head = pc.name !== last ? `=== ${pc.name} (parts) ===\n` : "…\n"; last = pc.name; return head + pc.text; }).join("\n\n");
+      out.push(`Project files: ${p.files.map(f => f.name).join(", ")}. They're too long to include whole, so below are the parts that best match the conversation. If something isn't in them, say so rather than guessing.`);
+    }
+    out.push("Project files (the user's own reference material; use them when relevant):\n\n" + body);
+    return out.join("\n\n");
   }
 
   function mixedContentWarning() {
@@ -972,6 +1364,7 @@
       sendBtn.setAttribute("aria-label", "Send");
       sendBtn.disabled = !input.value.trim() && !pendingImage;
     }
+    $("voiceBtn").hidden = !hasExtras() || busy;
   }
 
   input.addEventListener("input", () => {
@@ -986,6 +1379,7 @@
   let searchOn = LS.get("homeai.searchOn", false), imageOn = false;
   function updateModes() {
     $("modes").hidden = !hasExtras();
+    $("voiceBtn").hidden = !hasExtras() || busy;
     if (!hasExtras()) { searchOn = false; imageOn = false; }
     $("searchMode").classList.toggle("on", searchOn); $("searchMode").setAttribute("aria-pressed", searchOn);
     $("imageMode").classList.toggle("on", imageOn); $("imageMode").setAttribute("aria-pressed", imageOn);
@@ -1035,7 +1429,10 @@
     }
 
     const mainSees = await canSee(settings.model);
-    const history = trimHistory(c.messages.slice(0, -1), mainSees);
+    // Project files take up room, so long project chats keep a bit less history.
+    const recentAsks = c.messages.filter(m => m.role === "user").slice(-2).map(m => m.content || "").join("\n");
+    const sys = buildSystem(c, recentAsks);
+    const history = trimHistory(c.messages.slice(0, -1), mainSees, Math.max(8000, 18000 - Math.max(0, sys.length - 3000)));
     let useModel = settings.model;
     if (history.length && history[history.length - 1].images) {
       const pm = await photoModel();
@@ -1046,7 +1443,6 @@
       }
       if (pm !== settings.model) { useModel = pm; reply.model = pm; toast("Using " + shortModel(pm) + " to look at the photo"); }
     }
-    const sys = buildSystem();
     if (sys) history.unshift({ role: "system", content: sys });
     let ok = false;
 
@@ -1125,10 +1521,277 @@
     }
   }
 
+  // ---------- Voice chat (like Claude's voice mode) ----------
+  // Talk, and the AI answers out loud. Everything stays on your own machines:
+  //   listening: the phone records you, Open WebUI's Whisper (speech to text) on the PC writes it down;
+  //   thinking:  the same AI, chat, project and memory as typed messages;
+  //   speaking:  the reply is read out sentence by sentence with Kokoro while the rest is still being written.
+  // It notices when you stop talking (about a second of quiet) and sends on its own.
+  // The conversation is saved in the current chat like any other.
+  const V = { turn: 0, on: false, state: "idle", stream: null, ctx: null, rec: null, raf: 0, abort: null, audio: null, queue: [], paused: false, finishEarly: null };
+  const vEl = $("voice");
+  function vSet(state, text, said) {
+    V.state = state; vEl.dataset.state = state;
+    if (text != null) $("voiceState").textContent = text;
+    if (said != null) $("voiceSaid").innerHTML = said;
+    if (state !== "listening" && state !== "speaking") $("voiceOrb").style.setProperty("--lvl", 0);
+    $("voiceMute").classList.toggle("on", V.paused);
+  }
+
+  async function openVoice() {
+    if (busy) { toast("Wait for the reply to finish first"); return; }
+    if (state !== "online") { toast("Turn the PC on first"); return; }
+    if (!hasExtras()) { toast("Voice needs the extras key (Open WebUI) in Settings"); return; }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast("This browser can't record. Open Home AI in Safari."); return; }
+    // Unlock sound on iPhone while the tap is fresh: one audio player, reused for every sentence.
+    V.audio = new Audio(); V.audio.playsInline = true;
+    V.audio.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+    V.audio.play().catch(() => {});
+    V.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    V.ctx.resume().catch(() => {});
+    const c = ensureChat();
+    const pr = c.projectId && projectById(c.projectId);
+    $("voiceWhere").textContent = pr ? "Voice · " + pr.name : "Voice chat";
+    V.on = true; V.paused = false; vEl.hidden = false;
+    vSet("idle", "Starting…", "");
+    listen();
+  }
+
+  function closeVoice() {
+    V.on = false;
+    stopListening(true);
+    V.abort?.abort(); V.abort = null;
+    stopSpeaking();
+    try { V.ctx?.close(); } catch {}
+    V.ctx = null;
+    vEl.hidden = true;
+    renderList(); render(); updateSend();
+  }
+
+  function stopSpeaking() {
+    V.queue.forEach(q => q.cancel = true); V.queue = [];
+    if (V.audio) { V.audio.pause(); V.audio.onended = null; }
+  }
+
+  // The mic is only open while listening, so the reply plays at full volume through the speaker.
+  function releaseMic() {
+    cancelAnimationFrame(V.raf);
+    V.stream?.getTracks().forEach(t => t.stop()); V.stream = null;
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  }
+  function stopListening(discard) {
+    if (V.rec && V.finishEarly) { V.rec.discard = !!discard; V.finishEarly(); }
+    else releaseMic();
+  }
+
+  async function listen() {
+    if (!V.on) return;
+    if (V.paused) { vSet("paused", "Paused", "Tap the mic to carry on."); return; }
+    try {
+      try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
+      V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      // iPhone sometimes wants a fresh tap before it opens the mic again.
+      vSet("idle", "Tap to talk", e.name === "NotAllowedError" ? "Allow the microphone for this site to use voice." : "");
+      V.needTap = true; return;
+    }
+    V.needTap = false;
+    const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+    const rec = new MediaRecorder(V.stream, type ? { mimeType: type } : undefined);
+    const parts = [];
+    rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+    V.rec = rec;
+    vSet("listening", "Listening…", V.lastReply ? '<span style="opacity:.7">' + esc(V.lastReply) + "</span>" : "Go ahead, I'm listening.");
+
+    // Voice detection: learn the room's background noise, then wait for speech and a pause after it.
+    const src = V.ctx.createMediaStreamSource(V.stream), an = V.ctx.createAnalyser();
+    an.fftSize = 1024; src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const t0 = performance.now();
+    let floor = 0.01, n = 0, loudMs = 0, spoke = false, lastLoud = 0, last = t0;
+    let resolveEarly;
+    V.finishEarly = () => resolveEarly?.();
+    const done = new Promise(res => { resolveEarly = res; });
+    const tick = () => {
+      if (!V.on || rec.state === "inactive") return;
+      an.getFloatTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length), now = performance.now(), dt = now - last; last = now;
+      if (now - t0 < 350) { floor = (floor * n + rms) / (++n); }
+      const thr = Math.max(0.012, floor * 2.8);
+      $("voiceOrb").style.setProperty("--lvl", Math.min(1, rms / (thr * 4)).toFixed(3));
+      if (rms > thr) { loudMs += dt; lastLoud = now; if (loudMs > 180 && !spoke) { spoke = true; vSet("listening", "Listening…", ""); } }
+      else loudMs = Math.max(0, loudMs - dt / 2);
+      if (spoke && now - lastLoud > 1100) return resolveEarly();   // a pause after speaking: send
+      if (now - t0 > 45000) return resolveEarly();                  // long turn: send what we have
+      if (!spoke && now - t0 > 60000) { V.paused = true; return resolveEarly(); } // nobody's talking: pause
+      V.raf = requestAnimationFrame(tick);
+    };
+    rec.start(250);
+    V.raf = requestAnimationFrame(tick);
+    await done;
+    V.finishEarly = null;
+    const heard = spoke;
+    const stopped = new Promise(res => { rec.onstop = res; });
+    if (rec.state !== "inactive") rec.stop();
+    await stopped;
+    const discard = rec.discard;
+    releaseMic(); V.rec = null;
+    if (!V.on || discard) return;
+    if (!heard) return listen();
+    const blob = new Blob(parts, { type: (type || "audio/webm").split(";")[0] });
+    voiceTurn(blob);
+  }
+
+  async function transcribe(blob) {
+    const ext = /mp4/.test(blob.type) ? "m4a" : /ogg/.test(blob.type) ? "ogg" : "webm";
+    const fd = new FormData();
+    fd.append("file", new File([blob], "voice." + ext, { type: blob.type }));
+    const lang = (navigator.language || "en").slice(0, 2).toLowerCase();
+    if (/^[a-z]{2}$/.test(lang)) fd.append("language", lang);
+    const r = await fetch(owuiBase() + "/api/v1/audio/transcriptions", {
+      method: "POST", headers: { Authorization: "Bearer " + settings.owuiKey.trim() }, body: fd, signal: V.abort?.signal
+    });
+    if (!r.ok) {
+      let msg = "HTTP " + r.status; try { msg = (await r.json()).detail || msg; } catch {}
+      throw new Error(r.status === 401 || r.status === 403 ? "Open WebUI refused the extras key" : msg);
+    }
+    return String((await r.json()).text || "").trim();
+  }
+
+  // Gets one sentence as audio from Kokoro. Started straight away, so the next one is ready in time.
+  function fetchSpeech(text) {
+    const item = { cancel: false };
+    item.url = owui("/api/v1/audio/speech", { json: { input: text }, timeout: 60000, signal: V.abort?.signal })
+      .then(r => r.ok ? r.blob() : null).then(b => b ? URL.createObjectURL(b) : null).catch(() => null);
+    return item;
+  }
+  // Plays the queued sentences in order. Resolves when everything has been said (or was interrupted).
+  let playing = null;
+  function playQueue() {
+    if (playing) return playing;
+    playing = (async () => {
+      while (V.on && V.queue.length) {
+        const item = V.queue[0];
+        const url = await item.url;
+        if (item.cancel || !V.on) break;
+        V.queue.shift();
+        if (!url) continue;
+        if (V.state !== "speaking") vSet("speaking", "Speaking…");
+        await new Promise(res => {
+          V.audio.src = url;
+          V.audio.onended = V.audio.onerror = V.audio.onpause = res;
+          V.audio.play().catch(res);
+          const pulse = () => { if (V.state === "speaking" && !V.audio.paused) { $("voiceOrb").style.setProperty("--lvl", (0.35 + Math.random() * 0.35).toFixed(2)); setTimeout(pulse, 120); } };
+          pulse();
+        });
+        V.audio.onpause = null;
+        URL.revokeObjectURL(url);
+      }
+    })().finally(() => { playing = null; });
+    return playing;
+  }
+
+  async function voiceTurn(blob) {
+    const my = ++V.turn; // tapping the circle starts a new turn, so this one quietly stops
+    V.abort = new AbortController();
+    vSet("thinking", "Thinking…", "");
+    let text;
+    try { text = await transcribe(blob); }
+    catch (e) {
+      if (!V.on || my !== V.turn) return;
+      vSet("idle", "Didn't catch that", esc(/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? "Couldn't reach Open WebUI on your PC." : e.message));
+      setTimeout(() => V.on && my === V.turn && listen(), 2200); return;
+    }
+    if (!V.on || my !== V.turn) return;
+    if (!text || /^\W*$/.test(text) || /^(thank you|thanks for watching|you)\.?$/i.test(text)) return listen(); // Whisper's usual noise guesses
+
+    const c = ensureChat();
+    c.messages.push({ role: "user", content: text, voice: true });
+    if (c.title === "New chat") c.title = text.slice(0, 40);
+    const reply = { role: "assistant", content: "", voice: true };
+    c.messages.push(reply);
+    c.updated = Date.now(); saveChats();
+    vSet("thinking", "Thinking…", "<b>" + esc(text) + "</b>");
+
+    const recentAsks = c.messages.filter(m => m.role === "user").slice(-2).map(m => m.content || "").join("\n");
+    let sys = buildSystem(c, recentAsks);
+    sys += "\n\nThis is a live voice conversation: your reply is read out loud. Talk like a person on a call: short, natural sentences, usually 1 to 4 of them. No lists, tables, headings, markdown, emojis or links. Say numbers and units the way you'd speak them. If a full answer would be long, give the gist and offer more.";
+    const history = trimHistory(c.messages.slice(0, -1), false, Math.max(8000, 18000 - Math.max(0, sys.length - 3000)));
+    history.unshift({ role: "system", content: sys });
+
+    // Cut finished sentences off the front of the reply and send them to the voice. A sentence counts as
+    // finished once the space after its full stop arrives; very short ones wait to join the next.
+    let pending = "";
+    const sayIt = t => { t = plainForSpeech(t).trim(); if (t && my === V.turn) { V.queue.push(fetchSpeech(t)); playQueue(); } };
+    const flush = force => {
+      for (;;) {
+        const re = /[.!?…](?=\s)|\n/g; let cut = -1, m;
+        while ((m = re.exec(pending))) { if (m.index >= 24 || (m[0] === "\n" && pending.slice(0, m.index).trim())) { cut = m.index + 1; break; } }
+        if (cut < 0) break;
+        sayIt(pending.slice(0, cut)); pending = pending.slice(cut);
+      }
+      if (force) { sayIt(pending); pending = ""; }
+    };
+    try {
+      const r = await fetch(baseUrl() + "/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: V.abort.signal,
+        body: JSON.stringify({ model: settings.model, messages: history, stream: true, think: false, keep_alive: settings.keepAlive || "2m" })
+      });
+      if (!r.ok) { let msg = "HTTP " + r.status; try { msg = (await r.json()).error || msg; } catch {} throw new Error(msg); }
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n"); buf = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const j = JSON.parse(line);
+          if (j.error) throw new Error(j.error);
+          const piece = j.message?.content || "";
+          if (piece) { reply.content += piece; pending += piece; flush(false); }
+        }
+      }
+      flush(true);
+    } catch (e) {
+      if (e.name !== "AbortError") reply.error = /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? "Couldn't reach your PC." : "Error: " + e.message;
+    }
+    if (!reply.content.trim()) reply.content = reply.error ? "" : "_Stopped._";
+    touch(c);
+    V.lastReply = plainForSpeech(reply.content).slice(0, 400);
+    if (reply.content.trim() && !reply.error) learn(text, reply.content);
+    if (!V.on || my !== V.turn) return;
+    if (reply.error) { vSet("idle", "Something went wrong", esc(reply.error)); setTimeout(() => V.on && my === V.turn && listen(), 2500); return; }
+    if (V.queue.length || playing) await playQueue();
+    if (V.on && my === V.turn) listen();
+  }
+
+  // The circle: while it talks, tap to cut it off; while you talk, tap to send now; when stopped, tap to start.
+  $("voiceOrb").onclick = () => {
+    if (V.ctx?.state === "suspended") V.ctx.resume().catch(() => {});
+    if (V.state === "speaking" || V.state === "thinking") {
+      V.turn++; V.abort?.abort(); stopSpeaking(); listen();
+    } else if (V.state === "listening") V.finishEarly?.();
+    else if (V.state === "idle" || V.state === "paused") { V.paused = false; listen(); }
+  };
+  $("voiceMute").onclick = () => {
+    V.paused = !V.paused;
+    if (V.paused) { if (V.state === "listening") stopListening(true); vSet("paused", "Paused", "Tap the mic to carry on."); }
+    else if (V.state === "paused" || V.state === "idle") listen();
+    $("voiceMute").classList.toggle("on", V.paused);
+  };
+  $("voiceEnd").onclick = closeVoice;
+  $("voiceToChat").onclick = closeVoice;
+  $("voiceBtn").onclick = openVoice;
+
   // What the AI is told before every chat: your notes, what it remembers, today's date.
-  function buildSystem() {
+  function buildSystem(c, query) {
     const parts = [];
     if (settings.system.trim()) parts.push(settings.system.trim());
+    const pr = c && c.projectId && projectById(c.projectId);
+    if (pr) parts.push(projectContext(pr, query || ""));
     if (memory.facts.length) {
       parts.push("What you know about the user (true facts, saved from earlier chats). Use them when relevant; don't list them back unless asked:\n" +
         memory.facts.map(f => "- " + f.text).join("\n"));
@@ -1160,8 +1823,8 @@
   }
 
   // keepPhoto: the model can see, so the most recent photo stays in the chat for follow-up questions.
-  function trimHistory(msgs, keepPhoto) {
-    const LIMIT = 18000; // characters, roughly 4.5K tokens, leaving room for the reply
+  function trimHistory(msgs, keepPhoto, limit) {
+    const LIMIT = limit || 18000; // characters, roughly 4.5K tokens, leaving room for the reply
     let out = msgs.map(m => ({ role: m.role, content: m.content || "", images: m.images }));
     let keepAt = out.length - 1;
     if (keepPhoto) for (let i = out.length - 1; i >= 0; i--) if (out[i].images) { keepAt = i; break; }
@@ -1280,7 +1943,9 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   scrim.onclick = closeAll;
   $("sheetClose").onclick = closeAll;
   $("menuBtn").onclick = () => { renderList(); drawer.classList.add("open"); scrim.classList.add("open"); };
-  $("newChatBtn").onclick = () => { closeAll(); newChat(); };
+  $("newChatBtn").onclick = () => { closeAll(); if (drawerTab === "projects") newProject(); else newChat(); };
+  $("tabChats").onclick = () => { drawerTab = "chats"; renderList(); };
+  $("tabProjects").onclick = () => { drawerTab = "projects"; renderList(); };
   $("settingsBtn").onclick = () => { drawer.classList.remove("open"); openSettings(); };
   $("freeBtn").onclick = () => { closeAll(); unloadModel(); };
 
