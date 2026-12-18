@@ -33,7 +33,7 @@ const CALENDARS = [                                         // same names, files
 const BINS = { day: 2, list: ["Black bin", "Green bin"], from: "2026-12-22", first: "Black bin" };  // Tuesday, alternating
 const ALERT_DAYS = 7;                                       // banners for things due within this many days
 const GARAGE_EARLY = [{ match: /\bMOT\b/i, days: 30 }, { match: /servic/i, days: 60 }];  // like the dashboard
-const DAYS_AHEAD = 8;                                       // how far ahead to look for events
+const DAYS_AHEAD = 14;                                      // how far ahead to look for events
 const REFRESH_MINUTES = 15;                                 // iOS decides the real timing; this is a hint
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
 const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true };  // switch parts off here
@@ -127,7 +127,10 @@ async function loadPc() {
   if (!key(KEY_PC)) return null;
   try {
     const s = await get(PC_STATUS, { Authorization: "Bearer " + key(KEY_PC), "X-Requested-With": "HomeAI" });
-    return { on: true, temp: s.gpu?.temp, model: s.models?.[0]?.name?.split("/").pop().replace(/-abliterated/i, "").replace(":", " ") };
+    const disk = (s.disks || []).filter((d) => d.size).sort((a, b) => a.free / a.size - b.free / b.size)[0];  // the fullest drive
+    return { on: true, temp: s.gpu?.temp, use: s.gpu?.use, ollama: !!s.ollama,
+      model: s.models?.[0]?.name?.split("/").pop().replace(/-abliterated/i, "").replace(":", " "),
+      disk: disk ? { name: disk.name, free: disk.free, low: disk.free / disk.size < 0.1 } : null };
   } catch (e) { return { on: false, why: e.status === 401 ? "Key refused" : "Off" }; }
 }
 
@@ -164,7 +167,7 @@ async function loadBackup() {
     const b = await get(DASHBOARD + "/backup-status.json");
     if (!b?.last) return [];
     const at = new Date(b.last).getTime(), late = Date.now() - at > (b.everyHours || 24) * 1.5 * 36e5;
-    if (b.ok !== false && !late) return [];
+    if (b.ok !== false && !late) return [{ ok: true, text: "Backups up to date", when: "", icon: "externaldrive.fill", sort: 99 }];
     return [{ text: b.ok === false ? "Last backup failed" : "Backup overdue", when: "check backups", icon: "externaldrive.badge.exclamationmark", sort: -1 }];
   } catch { return []; }  // not set up yet
 }
@@ -282,7 +285,8 @@ async function loadAll() {
     at: ok ? Date.now() : cache.at,
     weather: weather.status === "fulfilled" ? weather.value : cache.weather,
     pc: pc.status === "fulfilled" ? pc.value : null,
-    alerts: ok ? [...(backup.value || []), ...(car ? car.filter((r) => r.alert) : cache.alerts?.filter((a) => a.icon.startsWith("wrench")) || [])] : (cache.alerts || []),
+    backup: backup.value?.[0] || null,
+    alerts: ok ? [...(backup.value || []).filter((b) => !b.ok), ...(car ? car.filter((r) => r.alert) : cache.alerts?.filter((a) => a.icon.startsWith("wrench")) || [])] : (cache.alerts || []),
     garage: car ? car.slice(0, 2) : (cache.garage ?? null),       // the next reminders, for the tall size
     gym: gym.status === "fulfilled" ? gym.value : (cache.gym ?? null),
     events: ok ? events.value : (cache.events || []),
@@ -411,7 +415,7 @@ function build(data, family) {
   }
 
   // Cards: "This week" (heads-up banners first) and "To-do"
-  const weekRows = tall ? 6 : large ? (todo ? 4 : 8) : 2, todoMax = tall ? 4 : large ? 3 : 2;
+  const weekRows = tall ? 12 : large ? (todo ? 4 : 8) : 2, todoMax = tall ? 3 : large ? 3 : 2;
   const items = [...alerts, ...events].slice(0, weekRows);
   const holder = large ? w : row(w, 8);                       // large: cards stacked; medium: side by side
   if (!large) holder.topAlignContent();
@@ -434,43 +438,61 @@ function build(data, family) {
   return w;
 }
 
-// The tall iPhone size: This week, then To-do beside Kitchen, then At a glance (garage, gym)
+// The tall iPhone size: Coming up, To-do, At a glance (dinner, shopping, PC, garage, gym, bins), then an Urgent box
+function glanceRow(parent, sym, symColor, label, value, valueColor, dim) {
+  const x = row(parent, 8); const ic = x.addStack(); ic.size = new Size(16, 0); icon(ic, sym, 12, symColor);
+  const t = txt(x, label, 13, dim ? T.muted : T.text, "medium"); t.minimumScaleFactor = 0.85;
+  x.addSpacer(); if (value) txt(x, value, 12, valueColor || T.muted, "medium");
+  return x;
+}
 function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
-  const wk = card(w, nAlerts ? "Heads up · this week" : "This week", nEvents ? `${nEvents} coming up` : "", 10);
-  for (const it of items) eventRow(wk, it, dim, true);
-  if (!items.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
+  const b = nextBins(), bn = daysTo(b.date), pc = data.pc;
+  // Urgent things go in a box at the bottom, only when there are any
+  const urgent = [...(SHOW.alerts ? data.alerts : [])];
+  if (bn === 0 || (bn === 1 && new Date().getHours() >= 17)) urgent.unshift({ icon: "trash.fill", text: `${b.which} out ${bn === 0 ? "this morning" : "tonight"}`, when: "" });
+  if (pc?.on && pc.disk?.low) urgent.push({ icon: "internaldrive.fill", text: `Drive ${pc.disk.name} almost full`, when: `${pc.disk.free} GB free` });
+  if (pc?.on && pc.temp >= 80) urgent.push({ icon: "thermometer.high", text: "Graphics card running hot", when: `${pc.temp}°C` });
+
+  const events = items.filter((it) => it.kind === "event").slice(0, urgent.length ? 4 : 6);
+  const wk = card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10);
+  for (const it of events) eventRow(wk, it, dim, true);
+  if (!events.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
   w.addSpacer(8);
-  if (todo || data.shop || data.dinner) {
-    const pair = row(w, 8); pair.topAlignContent();
-    const td = card(pair, "To-do", todo && todo.length > todoMax ? `${todo.length}` : "", 10); td.size = new Size(155, 0);
-    if (todo) todoRows(td, todo, todoMax, dim); else txt(td, "Connect Kitchen", 13, T.muted);
-    const kc = card(pair, "Kitchen", "", 10);
-    const d = row(kc, 6); icon(d, "fork.knife", 12, T.faint); txt(d, data.dinner || "No dinner planned", 13, data.dinner ? (dim ? T.muted : T.text) : T.muted, "medium"); d.addSpacer();
-    if (data.shop) {
-      const s = row(kc, 6); icon(s, "cart.fill", 12, T.faint); txt(s, data.shop.length ? `${data.shop.length} to buy` : "Shopping list empty", 13, T.muted, "medium"); s.addSpacer();
-      for (const name of data.shop.slice(0, 2)) { const r = row(kc, 6); r.addSpacer(18); txt(r, name, 12, T.muted); r.addSpacer(); }
-    }
+
+  const td = card(w, "To-do", todo && todo.length > todoMax ? `${todo.length} in all` : "", 10);
+  if (todo) todoRows(td, todo, todoMax, dim); else txt(td, "Add your Kitchen login in Change keys", 12, T.muted);
+  w.addSpacer(8);
+
+  // At a glance: one line each, with a hint where a key is missing
+  const gc = card(w, "At a glance", "", 10);
+  glanceRow(gc, "fork.knife", T.faint, data.dinner ? `Dinner: ${data.dinner}` : "No dinner planned", "", null, dim || !data.dinner);
+  if (data.shop) glanceRow(gc, "cart.fill", T.faint, data.shop.length ? `Shopping: ${data.shop.slice(0, 3).join(", ")}` : "Shopping list empty", data.shop.length > 3 ? `${data.shop.length} items` : "", null, dim || !data.shop.length);
+  if (pc?.on) glanceRow(gc, "desktopcomputer", STATUS.good, pc.model ? `AI: ${pc.model}` : pc.ollama ? "PC on, no AI model loaded" : "PC on, Ollama is off",
+      `${pc.temp != null ? pc.temp + "°C" : ""}${pc.disk ? ` · ${pc.disk.free} GB free` : ""}`, null, dim);
+  else glanceRow(gc, "desktopcomputer", T.faint, pc ? "Gaming PC" : "Gaming PC (add the power key)", pc ? pc.why : "", null, true);
+  if (data.garage?.length) { const r = data.garage[0]; glanceRow(gc, "car.fill", r.alert ? STATUS.warn : T.faint, r.text, r.when, r.alert ? STATUS.warn : null, dim); }
+  else glanceRow(gc, "car.fill", T.faint, data.garage ? "No garage reminders" : "Garage (add the LubeLogger login)", "", null, true);
+  if (data.gym) {
+    const x = glanceRow(gc, "dumbbell.fill", T.faint, `${data.gym.count} workout${data.gym.count === 1 ? "" : "s"} this week`, "", null, dim);
+    const dots = row(x, 4);
+    data.gym.days.forEach((on, i) => {
+      const c = dots.addStack(); c.size = new Size(15, 15); c.cornerRadius = 7.5; c.centerAlignContent();
+      c.backgroundColor = on ? col(T.text) : col(T.text, 0.12);
+      if (i === data.gym.today) { c.borderColor = col(T.text, 0.8); c.borderWidth = 1; }
+      txt(c, "MTWTFSS"[i], 8, on ? T.base : T.muted, "bold");
+    });
+  } else glanceRow(gc, "dumbbell.fill", T.faint, "Gym (add the openGym token)", "", null, true);
+  const nxt = BINS.list[(BINS.list.indexOf(b.which) + 1) % BINS.list.length];
+  glanceRow(gc, "trash.fill", T.faint, `${b.which}, then ${nxt.toLowerCase()}`, bn === 0 ? "today" : bn === 1 ? "tomorrow" : b.date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" }), null, dim);
+
+  // Urgent box
+  if (urgent.length) {
     w.addSpacer(8);
+    const u = card(w, "Urgent", urgent.length > 3 ? `${urgent.length}` : "", 10);
+    u.borderColor = col(STATUS.warn, 0.6); u.backgroundColor = col(STATUS.warn, 0.12);
+    for (const a of urgent.slice(0, 3)) glanceRow(u, a.icon, STATUS.warn, a.text, a.when, STATUS.warn, dim);
   }
-  if (data.garage || data.gym) {
-    const gc = card(w, "At a glance", "", 10);
-    for (const r of data.garage || []) {
-      const x = row(gc, 8); icon(x, "car.fill", 12, r.alert ? STATUS.warn : T.faint);
-      txt(x, r.text, 13, dim ? T.muted : T.text, "medium"); x.addSpacer(); txt(x, r.when, 12, r.alert ? STATUS.warn : T.muted, "medium");
-    }
-    if (data.gym) {
-      const x = row(gc, 8); icon(x, "dumbbell.fill", 12, T.faint);
-      txt(x, `${data.gym.count} workout${data.gym.count === 1 ? "" : "s"} this week`, 13, dim ? T.muted : T.text, "medium"); x.addSpacer();
-      const dots = row(x, 4);
-      data.gym.days.forEach((on, i) => {
-        const c = dots.addStack(); c.size = new Size(14, 14); c.cornerRadius = 7; c.centerAlignContent();
-        c.backgroundColor = on ? col(T.text) : col(T.text, 0.12);
-        if (i === data.gym.today) { c.borderColor = col(T.text, 0.8); c.borderWidth = 1; }
-        txt(c, "MTWTFSS"[i], 8, on ? T.base : T.muted, "bold");
-      });
-      if (data.gym.last) { const l = row(gc, 8); l.addSpacer(20); txt(l, "Last: " + data.gym.last, 12, T.muted); l.addSpacer(); }
-    }
-  }
+
   w.addSpacer();
   if (dim && data.at) { const f = row(w, 4); txt(f, "Last updated", 11, T.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(T.faint); }
   return w;
