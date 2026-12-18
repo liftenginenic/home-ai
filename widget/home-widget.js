@@ -38,7 +38,7 @@ const REFRESH_MINUTES = 15;                                 // iOS decides the r
 const MEDIUM_HEIGHT = 152;                                  // usable height of the medium widget in points; lower it if the cards get cut off
 const TALL_HEIGHT = 610;                                    // usable height of the tall widget in points (measured on Nico's iPhone); lower it if the bottom gets cut off
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
-const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true };  // switch parts off here
+const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true, garage: true, gym: true };  // switch parts off here
 const THEME_NAME = "smoke";                                  // glow, wine, aurora, smoke, dusk or liftengine (the dashboard's themes)
 // Colours copied from the dashboard's themes. glowA/glowB are the two soft lights in the background
 // (colour, opacity, where: x and y from 0 to 1). glass = the see-through cards, edge = their thin border.
@@ -478,10 +478,12 @@ function buildMedium(w, data, alerts, events, todo, dim) {
   return w;
 }
 
+const GLANCE_ROWS = () => 2 + (SHOW.pc ? 1 : 0) + (SHOW.garage ? 1 : 0) + (SHOW.gym ? 1 : 0);  // dinner, shopping + the ones switched on
+
 // How many events fit (at most 6; spare room is shared out as spacing). Each card is about 38 pt plus 22 per line.
 function fitEvents(todo, urgent) {
   const cardH = (n) => 38 + 22 * n;
-  const used = 77 + 38 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(5) + (urgent.length ? cardH(Math.min(3, urgent.length)) : 40);
+  const used = 77 + 38 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(GLANCE_ROWS()) + (urgent.length ? cardH(Math.min(3, urgent.length)) : 40);
   const n = Math.max(2, Math.min(6, Math.floor((TALL_HEIGHT - used) / 22)));
   return n;
 }
@@ -490,14 +492,14 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   // Urgent things go in a box at the bottom, only when there are any
   const urgent = [...(SHOW.alerts ? data.alerts : [])];
   if (bn === 0 || (bn === 1 && new Date().getHours() >= 17)) urgent.unshift({ icon: "trash.fill", text: `${b.which} out ${bn === 0 ? "this morning" : "tonight"}`, when: "" });
-  if (pc?.on && pc.disk?.low) urgent.push({ icon: "internaldrive.fill", text: `Drive ${pc.disk.name} almost full`, when: `${pc.disk.free} GB free` });
-  if (pc?.on && pc.temp >= 80) urgent.push({ icon: "thermometer.high", text: "Graphics card running hot", when: `${pc.temp}°C` });
+  if (SHOW.pc && pc?.on && pc.disk?.low) urgent.push({ icon: "internaldrive.fill", text: `Drive ${pc.disk.name} almost full`, when: `${pc.disk.free} GB free` });
+  if (SHOW.pc && pc?.on && pc.temp >= 80) urgent.push({ icon: "thermometer.high", text: "Graphics card running hot", when: `${pc.temp}°C` });
 
   const events = items.filter((it) => it.kind === "event").slice(0, fitEvents(todo, urgent)), nShown = Math.max(1, events.length);
   // Spread the spare height: part goes into the gaps between lines inside the cards, the rest between the cards
   const nTodo = Math.max(1, Math.min(3, todo?.length || 0)), nUrgent = urgent.length ? Math.min(3, urgent.length) : 0;
-  const spare = TALL_HEIGHT - (77 + 38 + 22 * nShown + 38 + 22 * nTodo + 38 + 22 * 5 + (nUrgent ? 38 + 22 * nUrgent : 40)) - 24;
-  const gap = 5 + Math.max(0, Math.min(7, Math.floor(spare * 0.6 / (nShown + nTodo + 5 + nUrgent))));
+  const spare = TALL_HEIGHT - (77 + 38 + 22 * nShown + 38 + 22 * nTodo + 38 + 22 * GLANCE_ROWS() + (nUrgent ? 38 + 22 * nUrgent : 40)) - 24;
+  const gap = 5 + Math.max(0, Math.min(7, Math.floor(spare * 0.6 / (nShown + nTodo + GLANCE_ROWS() + nUrgent))));
   const spaced = (c) => { c.spacing = gap; return c; };
   const wk = spaced(card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10));
   for (const it of events) eventRow(wk, it, dim, true);
@@ -512,12 +514,12 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   const gc = spaced(card(w, "At a glance", "", 10));
   glanceRow(gc, "fork.knife", T.faint, data.dinner ? `Dinner: ${data.dinner}` : "No dinner planned", "", null, dim || !data.dinner);
   if (data.shop) glanceRow(gc, "cart.fill", T.faint, data.shop.length ? `Shopping: ${data.shop.slice(0, 3).join(", ")}` : "Shopping list empty", data.shop.length > 3 ? `${data.shop.length} items` : "", null, dim || !data.shop.length);
-  if (pc?.on) glanceRow(gc, "desktopcomputer", STATUS.good, pc.model ? `AI: ${pc.model}` : pc.ollama ? "PC on, no AI model loaded" : "PC on, Ollama is off",
+  if (!SHOW.pc) {} else if (pc?.on) glanceRow(gc, "desktopcomputer", STATUS.good, pc.model ? `AI: ${pc.model}` : pc.ollama ? "PC on, no AI model loaded" : "PC on, Ollama is off",
       `${pc.temp != null ? pc.temp + "°C" : ""}${pc.disk ? ` · ${pc.disk.free} GB free` : ""}`, null, dim);
   else glanceRow(gc, "desktopcomputer", T.faint, pc ? "Gaming PC" : "Gaming PC (add the power key)", pc ? pc.why : "", null, true);
-  if (data.garage?.length) { const r = data.garage[0]; glanceRow(gc, "car.fill", r.alert ? STATUS.warn : T.faint, r.text, r.when, r.alert ? STATUS.warn : null, dim); }
+  if (!SHOW.garage) {} else if (data.garage?.length) { const r = data.garage[0]; glanceRow(gc, "car.fill", r.alert ? STATUS.warn : T.faint, r.text, r.when, r.alert ? STATUS.warn : null, dim); }
   else glanceRow(gc, "car.fill", T.faint, data.garage ? "No garage reminders" : "Garage (add the LubeLogger login)", "", null, true);
-  if (data.gym) {
+  if (!SHOW.gym) {} else if (data.gym) {
     const x = glanceRow(gc, "dumbbell.fill", T.faint, `${data.gym.count} workout${data.gym.count === 1 ? "" : "s"} this week`, "", null, dim);
     const dots = row(x, 4);
     data.gym.days.forEach((on, i) => {
