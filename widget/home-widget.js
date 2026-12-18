@@ -460,8 +460,8 @@ function buildMedium(w, data, alerts, events, todo, dim) {
   }
   if (dim) { icon(top, "wifi.slash", 11, STATUS.bad); }
   w.addSpacer();
-  const nTodo = todo ? 1 : 0, items = [...alerts, ...events].slice(0, 3 - nTodo);
-  const c = card(w, "Coming up", events.length > items.length ? `${events.length} in 2 weeks` : "", 10); c.spacing = 7;
+  const items = [...alerts, ...events].slice(0, 3);              // the next 3 things, then the first to-do
+  const c = card(w, "Coming up", events.length > items.length ? `${events.length} in 2 weeks` : "", 9); c.spacing = todo ? 5 : 7;
   for (const it of items) eventRow(c, it, dim, true);
   if (!items.length) txt(c, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
   if (todo) {
