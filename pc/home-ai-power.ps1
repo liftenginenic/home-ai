@@ -9,6 +9,12 @@
 $Port = 11600
 # Web addresses allowed to use this helper (your GitHub Pages address, no trailing slash).
 $AllowedOrigins = @("https://liftenginenic.github.io")
+# More addresses, such as your Home dashboard for the PC status card, go one per line in
+# C:\HomeAI\allowed-origins.txt (for example http://maschine:8085). Restart the task after changing it (Stop-ScheduledTask, then Start-ScheduledTask).
+$OriginsFile = Join-Path $PSScriptRoot "allowed-origins.txt"
+if (Test-Path $OriginsFile) {
+  $AllowedOrigins += @(Get-Content $OriginsFile | ForEach-Object { $_.Trim().TrimEnd("/") } | Where-Object { $_ -and -not $_.StartsWith("#") })
+}
 
 # Secret key the app must send. Created on first start in C:\HomeAI\power-key.txt;
 # paste it into Home AI → Settings → PC power key.
@@ -28,6 +34,34 @@ function KeyOk($req) {
   $diff = 0
   for ($i = 0; $i -lt $want.Length; $i++) { $diff = $diff -bor ([int][char]$given[$i] -bxor [int][char]$want[$i]) }
   return $diff -eq 0
+}
+
+function Get-PcStatus {
+  $s = [ordered]@{ ok = $true; time = (Get-Date).ToString("o") }
+  try {
+    # One line per GPU: name, temp °C, use %, VRAM used MB, VRAM total MB, power W
+    $line = & nvidia-smi --query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw --format=csv,noheader,nounits 2>$null | Select-Object -First 1
+    if ($line) {
+      $p = $line.Split(",") | ForEach-Object { $_.Trim() }
+      $s.gpu = [ordered]@{ name = $p[0]; temp = [int]$p[1]; use = [int]$p[2]; vramUsed = [int]$p[3]; vramTotal = [int]$p[4]; watts = [double]($p[5] -replace '[^\d.]', '') }
+    }
+  } catch {}
+  try {
+    $os = Get-CimInstance Win32_OperatingSystem
+    $s.ramTotal = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)   # GB
+    $s.ramFree = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+    $s.uptimeHours = [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalHours, 1)
+  } catch {}
+  try {
+    $s.disks = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
+      [ordered]@{ name = $_.DeviceID; free = [math]::Round($_.FreeSpace / 1GB); size = [math]::Round($_.Size / 1GB) } })
+  } catch {}
+  try {
+    $ps = Invoke-RestMethod -Uri "http://localhost:11434/api/ps" -TimeoutSec 2
+    $s.models = @($ps.models | ForEach-Object { [ordered]@{ name = $_.name; vram = [math]::Round($_.size_vram / 1GB, 1) } })
+    $s.ollama = $true
+  } catch { $s.ollama = $false }
+  return $s
 }
 
 $listener = New-Object System.Net.HttpListener
@@ -76,6 +110,12 @@ while ($listener.IsListening) {
     if (-not (KeyOk $req)) { Start-Sleep -Milliseconds 500; Send $ctx 401 '{"error":"wrong key"}'; continue }
 
     if ($req.HttpMethod -eq "GET" -and $path -eq "/check") { Send $ctx 200 '{"ok":true}'; continue }
+
+    # PC status for the Home dashboard: GPU, memory, disks, uptime and the loaded AI model.
+    if ($req.HttpMethod -eq "GET" -and $path -eq "/status") {
+      Send $ctx 200 (Get-PcStatus | ConvertTo-Json -Depth 4 -Compress)
+      continue
+    }
 
     if ($req.HttpMethod -eq "POST" -and $path -eq "/shutdown") {
       Send $ctx 200 '{"ok":true,"action":"shutdown"}'

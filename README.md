@@ -80,6 +80,13 @@ The power button then shuts the PC down straight away (open programs are closed 
 The helper only answers through Tailscale Serve (so only your own Tailscale devices can reach it, never
 the internet or your home Wi-Fi), only from the Home AI app's web address, and only with the key.
 
+PC status for the Home dashboard: the helper also answers `GET /power/status` (with the same key) with
+the GPU temperature and use, VRAM, RAM, free disk space and the loaded AI model. To let the dashboard's
+"Gaming PC" card read it, put the dashboard's address (as shown in the browser bar, for example
+http://maschine:8085) on its own line in C:\HomeAI\allowed-origins.txt, then run
+`Stop-ScheduledTask "Home AI power"; Start-Sleep 2; Start-ScheduledTask "Home AI power"` in PowerShell as administrator. Paste the power key into the
+dashboard under At a glance → Connections.
+
 ### 5b. Turn on: Wake-on-LAN from the mini PC
 
 The gaming PC can't answer while it's off, so the always-on mini PC wakes it. The gaming PC must be
