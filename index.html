@@ -1405,7 +1405,9 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   };
   $("pasteSettingsBtn").onclick = async () => {
     let text = "";
-    try { text = await navigator.clipboard.readText(); } catch { toast("Couldn't read the clipboard"); return; }
+    // Inside the dashboard panel the browser may block reading the clipboard: then ask for a long-press paste instead.
+    try { text = await navigator.clipboard.readText(); } catch {}
+    if (!text) text = window.prompt("Paste your Home AI settings here (long-press, Paste):") || "";
     let s = null;
     try { const d = JSON.parse(text); if (d && d.homeai === 1) s = cleanSettings(d.settings); } catch {}
     if (!s || !s.url) { toast("No Home AI settings on the clipboard"); return; }
