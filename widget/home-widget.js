@@ -35,8 +35,9 @@ const ALERT_DAYS = 7;                                       // banners for thing
 const GARAGE_EARLY = [{ match: /\bMOT\b/i, days: 30 }, { match: /servic/i, days: 60 }];  // like the dashboard
 const DAYS_AHEAD = 14;                                      // how far ahead to look for events
 const REFRESH_MINUTES = 15;                                 // iOS decides the real timing; this is a hint
+const TALL_HEIGHT = 610;                                    // usable height of the tall widget in points (measured on Nico's iPhone); lower it if the bottom gets cut off
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
-const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true };  // switch parts off here
+const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true, scene: true };  // switch parts off here
 const THEME_NAME = "smoke";                                  // glow, wine, aurora, smoke, dusk or liftengine (the dashboard's themes)
 // Colours copied from the dashboard's themes. glowA/glowB are the two soft lights in the background
 // (colour, opacity, where: x and y from 0 to 1). glass = the see-through cards, edge = their thin border.
@@ -445,30 +446,59 @@ function glanceRow(parent, sym, symColor, label, value, valueColor, dim) {
   x.addSpacer(); if (value) txt(x, value, 12, valueColor || T.muted, "medium");
   return x;
 }
-// A row of the next 8 days, like the dashboard's week strip: day, date and a dot per calendar (grey = bins)
-function weekStrip(parent, events, bins) {
-  const strip = row(parent, 0);
-  for (let i = 0; i < 8; i++) {
-    const ds = startOfToday(); ds.setDate(ds.getDate() + i);
-    const de = new Date(ds); de.setDate(de.getDate() + 1);
-    const colors = [...new Set(events.filter((e) => e.start >= ds.getTime() && e.start < de.getTime()).map((e) => e.color))];
-    if (daysTo(bins.date) === i) colors.push("#94a3b8");
-    const c = strip.addStack(); c.layoutVertically(); c.centerAlignContent(); c.size = new Size(36, 50); c.cornerRadius = 10;
-    if (i === 0) { c.borderColor = col(T.text, 0.8); c.borderWidth = 1; }
-    const top = row(c, 0); top.addSpacer(); txt(top, ds.toLocaleDateString("en-GB", { weekday: "short" }).toUpperCase(), 9, i === 0 ? T.text : T.muted, "bold"); top.addSpacer();
-    const mid = row(c, 0); mid.addSpacer(); txt(mid, ds.getDate(), 16, T.text, "semibold"); mid.addSpacer();
-    const dots = row(c, 3); dots.addSpacer();
-    for (const k of colors.slice(0, 3)) { const d = dots.addStack(); d.size = new Size(5, 5); d.cornerRadius = 2.5; d.backgroundColor = col(k); }
-    if (!colors.length) { const d = dots.addStack(); d.size = new Size(5, 5); }
-    dots.addSpacer();
-    if (i < 7) strip.addSpacer();
+// ---------- Seaside scene (just for fun) ----------
+// Drawn fresh at each refresh: the sun crosses the sky in the day, the moon and stars come out at
+// night, the boat sails across the bay as the day goes on, and clouds or rain follow the weather.
+function scene(W, H, weather) {
+  const S = 2, dc = new DrawContext(); dc.size = new Size(W * S, H * S); dc.opaque = false; dc.respectScreenScale = false;
+  const w = W * S, h = H * S, now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
+  let seed = Math.floor(now.getTime() / 6e5); const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const ink = (a) => col(T.text, a), P = (x, y) => new Point(x, y);
+  dc.setFillColor(col(T.glass[0], T.glass[1])); dc.fillRect(new Rect(0, 0, w, h));
+  const sea = h * 0.62, day = hr >= 8 && hr < 16.5;                     // Great Yarmouth in winter: about 8 am to 4:30 pm
+  if (day) {                                                             // the sun follows an arc across the sky
+    const t = (hr - 8) / 8.5, x = w * (0.08 + 0.84 * t), y = sea - Math.sin(Math.PI * t) * sea * 0.75;
+    dc.setFillColor(col(T.accent, 0.25)); dc.fillEllipse(new Rect(x - 26, y - 26, 52, 52));
+    dc.setFillColor(col(T.accent, 0.9)); dc.fillEllipse(new Rect(x - 16, y - 16, 32, 32));
+  } else {                                                               // night: moon and stars
+    for (let i = 0; i < 40; i++) { const r = rnd() * 2.5 + 1; dc.setFillColor(ink(0.25 + rnd() * 0.5)); dc.fillEllipse(new Rect(rnd() * w, rnd() * sea * 0.9, r, r)); }
+    const mx = w * 0.78, my = sea * 0.3;
+    dc.setFillColor(ink(0.9)); dc.fillEllipse(new Rect(mx - 18, my - 18, 36, 36));
+    dc.setFillColor(col(T.base, 1)); dc.fillEllipse(new Rect(mx - 9, my - 22, 36, 36));
   }
+  const cloudy = weather && /cloud|fog/.test(weather.icon), wet = weather && /rain|snow|bolt/.test(weather.icon);
+  if (cloudy || wet) for (let i = 0; i < 3; i++) {                     // clouds (and rain under them)
+    const cx = rnd() * w, cy = 20 + rnd() * sea * 0.35;
+    dc.setFillColor(ink(0.18));
+    [[0, 0, 60], [30, -14, 50], [55, 0, 56]].forEach(([dx, dy, d]) => dc.fillEllipse(new Rect(cx + dx, cy + dy, d, d * 0.7)));
+    if (wet) { dc.setStrokeColor(ink(0.3)); dc.setLineWidth(2);
+      for (let j = 0; j < 8; j++) { const x = cx + 10 + rnd() * 90, y = cy + 40 + rnd() * 30; const p = new Path(); p.move(P(x, y)); p.addLine(P(x - 5, y + 14)); dc.addPath(p); dc.strokePath(); } }
+  }
+  dc.setStrokeColor(ink(0.55)); dc.setLineWidth(3);                    // gulls
+  for (let i = 0; i < 3; i++) { const x = 30 + rnd() * (w - 60), y = 15 + rnd() * sea * 0.5, s2 = 8 + rnd() * 6;
+    const p = new Path(); p.move(P(x - s2, y)); p.addQuadCurve(P(x, y), P(x - s2 / 2, y - s2 * 0.7)); p.addQuadCurve(P(x + s2, y), P(x + s2 / 2, y - s2 * 0.7)); dc.addPath(p); dc.strokePath(); }
+  dc.setFillColor(ink(0.1)); dc.fillRect(new Rect(0, sea, w, h - sea));  // sea
+  const phase = now.getMinutes() / 60 * Math.PI * 2;
+  for (let k = 0; k < 3; k++) {                                          // waves
+    const y0 = sea + 14 + k * (h - sea) / 3.2, p = new Path(); p.move(P(0, y0));
+    for (let x = 0; x <= w; x += 20) p.addLine(P(x, y0 + Math.sin(x / 40 + phase + k) * 4));
+    dc.setStrokeColor(ink(0.18 + k * 0.08)); dc.setLineWidth(2.5); dc.addPath(p); dc.strokePath();
+  }
+  const bx = w * (0.1 + 0.8 * ((hr % 24) / 24)), by = sea + 6;            // the boat sails across as the day goes on
+  const hull = new Path(); hull.move(P(bx - 30, by)); hull.addLine(P(bx + 30, by)); hull.addLine(P(bx + 20, by + 14)); hull.addLine(P(bx - 20, by + 14)); hull.closeSubpath();
+  dc.setFillColor(ink(0.85)); dc.addPath(hull); dc.fillPath();
+  const sail = new Path(); sail.move(P(bx, by - 4)); sail.addLine(P(bx, by - 52)); sail.addLine(P(bx + 26, by - 8)); sail.closeSubpath();
+  dc.setFillColor(col(T.accent, 0.95)); dc.addPath(sail); dc.fillPath();
+  dc.setStrokeColor(ink(0.85)); dc.setLineWidth(2.5); const mast = new Path(); mast.move(P(bx - 2, by)); mast.addLine(P(bx - 2, by - 56)); dc.addPath(mast); dc.strokePath();
+  return dc.getImage();
 }
-// How many events fit: the tall widget is about 560 pt of content. Each card is about 38 pt plus 22 per line.
+
+// How many events fit (at most 6, so the scene gets the room when nothing is urgent). Each card is about 38 pt plus 22 per line.
 function fitEvents(todo, urgent) {
   const cardH = (n) => 38 + 22 * n;
-  const used = 77 + 93 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(5) + (urgent.length ? cardH(Math.min(3, urgent.length)) : 40);
-  return Math.max(2, Math.min(8, Math.floor((560 - used) / 22)));
+  const used = 77 + 38 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(5) + (urgent.length ? cardH(Math.min(3, urgent.length)) : 40);
+  const n = Math.max(2, Math.min(6, Math.floor((TALL_HEIGHT - used) / 22)));
+  return n;
 }
 function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   const b = nextBins(), bn = daysTo(b.date), pc = data.pc;
@@ -478,9 +508,8 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   if (pc?.on && pc.disk?.low) urgent.push({ icon: "internaldrive.fill", text: `Drive ${pc.disk.name} almost full`, when: `${pc.disk.free} GB free` });
   if (pc?.on && pc.temp >= 80) urgent.push({ icon: "thermometer.high", text: "Graphics card running hot", when: `${pc.temp}°C` });
 
-  const events = items.filter((it) => it.kind === "event").slice(0, fitEvents(todo, urgent));
+  const events = items.filter((it) => it.kind === "event").slice(0, fitEvents(todo, urgent)), nShown = Math.max(1, events.length);
   const wk = card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10);
-  weekStrip(wk, data.events, b);
   for (const it of events) eventRow(wk, it, dim, true);
   if (!events.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
   w.addSpacer();   // flexible: spare height is shared out evenly between the cards
@@ -523,6 +552,14 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
     txt(ok, dim ? "Offline, can't check for urgent things" : "All clear, nothing urgent", 13, T.muted, "medium"); ok.addSpacer();
   }
 
+  // Fun bit: a little seaside scene in the spare space. It changes at every refresh (boat, sun or moon,
+  // gulls, waves, clouds, rain) and is left out when urgent things need the room.
+  const spare = TALL_HEIGHT - (77 + 38 + 22 * nShown + 38 + 22 * Math.max(1, Math.min(3, todo?.length || 0)) + 38 + 22 * 5 + (urgent.length ? 38 + 22 * Math.min(3, urgent.length) : 40)) - 24;
+  if (SHOW.scene && spare >= 45) {
+    w.addSpacer();
+    const width = Math.max(260, Device.screenSize().width - 95), h = Math.min(spare, 150);
+    const img = w.addImage(scene(width, h, data.weather)); img.imageSize = new Size(width, h); img.cornerRadius = 16;
+  }
   if (dim && data.at) { w.addSpacer(6); const f = row(w, 4); txt(f, "Last updated", 11, T.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(T.faint); }
   return w;
 }
