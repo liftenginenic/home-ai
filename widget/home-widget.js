@@ -2,15 +2,18 @@
 //
 // WHAT IT SHOWS: a short version of the dashboard's Overview page:
 //   date, weather, gaming PC on/off, bin day, heads-up banners (MOT, service, backups)
-//   and the next events from the three calendars (Nico, Caity, Shared).
+//   the next events from the three calendars (Nico, Caity, Shared) and your KitchenOwl to-dos,
+//   in the dashboard's own dark themes (pick one in SETTINGS: THEME_NAME).
 // WHERE THE DATA COMES FROM: the same places the dashboard uses, over Tailscale only:
 //   http://maschine/cal/*.ics          calendars (nginx /cal proxy)
 //   http://maschine/lube/api/...       LubeLogger reminders (nginx /lube proxy)
+//   http://maschine/ko/api/...         KitchenOwl to-do list (nginx /ko proxy)
 //   http://maschine/backup-status.json backups (once the home server writes it)
 //   https://maschine.tail5e5cca.ts.net/power/status  gaming PC (power helper)
 //   api.open-meteo.com                 weather (public, no key)
-// KEYS: the PC power key and the LubeLogger login are typed in once, when you run this
-//   script inside the Scriptable app. They are saved in the iPhone Keychain, never in this file.
+// KEYS: the PC power key, the LubeLogger login and a Kitchen sign-in are typed in once, when you run this
+//   script inside the Scriptable app. They are saved in the iPhone Keychain, never in this file
+//   (for Kitchen only a long-lived token is kept, not the password).
 //   To change them, run the script in the app and pick "Change keys".
 // OFFLINE: when the dashboard can't be reached (PC off, Tailscale off), the widget shows the
 //   last good data in grey, with "Offline" and how old it is.
@@ -32,15 +35,24 @@ const ALERT_DAYS = 7;                                       // banners for thing
 const GARAGE_EARLY = [{ match: /\bMOT\b/i, days: 30 }, { match: /servic/i, days: 60 }];  // like the dashboard
 const DAYS_AHEAD = 8;                                       // how far ahead to look for events
 const REFRESH_MINUTES = 15;                                 // iOS decides the real timing; this is a hint
-const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true };  // switch parts off here
-const THEME = {                                             // colours (dark, like the dashboard)
-  bgTop: "#1a1626", bgBottom: "#0a0910",
-  text: "#f4f2fa", dim: "#9a95ab", faint: "#5d586c",
-  accent: "#a78bfa", warn: "#fb923c", good: "#4ade80", bad: "#f87171",
+const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
+const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true };  // switch parts off here
+const THEME_NAME = "glow";                                  // glow, wine, aurora, smoke, dusk or liftengine (the dashboard's themes)
+// Colours copied from the dashboard's themes. glowA/glowB are the two soft lights in the background
+// (colour, opacity, where: x and y from 0 to 1). glass = the see-through cards, edge = their thin border.
+const THEMES = {
+  glow:   { base: "#0a0910", glowA: ["#ec4899", 0.42, 0.85, 0.08], glowB: ["#8b5cf6", 0.33, 0.2, 1], text: "#f5f0f7", muted: "#b8adbf", faint: "#8a7f92", accent: "#f9a8d4", glass: ["#ffffff", 0.06], edge: ["#ffffff", 0.12] },
+  wine:   { base: "#12070b", glowA: ["#9f1239", 0.55, 0.85, 0.05], glowB: ["#581c87", 0.4, 0.1, 1],  text: "#f8ecee", muted: "#c9aab1", faint: "#94767d", accent: "#fda4af", glass: ["#ffe6eb", 0.06], edge: ["#ffd2dc", 0.13] },
+  aurora: { base: "#060b12", glowA: ["#14b8a6", 0.35, 0.75, 0],    glowB: ["#4f46e5", 0.4, 0.2, 1],   text: "#eaf6f5", muted: "#a5bcbd", faint: "#72898a", accent: "#5eead4", glass: ["#dcfffa", 0.05], edge: ["#c8f0eb", 0.13] },
+  smoke:  { base: "#0b0b0c", glowA: ["#ffffff", 0.12, 0.8, 0.05],  glowB: ["#ffffff", 0.07, 0.15, 1],  text: "#f2f2f3", muted: "#acacb2", faint: "#7c7c83", accent: "#ececef", glass: ["#ffffff", 0.05], edge: ["#ffffff", 0.11] },
+  dusk:   { base: "#0d0a14", glowA: ["#6d28d9", 0.42, 0.2, 0],     glowB: ["#fb923c", 0.42, 0.7, 1.05], text: "#f7efe9", muted: "#c2b1aa", faint: "#8f7f79", accent: "#fdba74", glass: ["#fff0e6", 0.06], edge: ["#ffe6d7", 0.13] },
+  liftengine: { base: "#141414", glowA: null, glowB: null,                                          text: "#F4EFE6", muted: "#C9C1B4", faint: "#9a9388", accent: "#E5482F", glass: ["#1b1b1b", 1], edge: ["#F4EFE6", 0.25] },
 };
+const STATUS = { warn: "#fb923c", good: "#4ade80", bad: "#fb7185" };  // the same in every theme
 // ============================================================
 
-const KEY_PC = "homeWidget.pcKey", KEY_LUBE = "homeWidget.lubeLogin";
+const KEY_PC = "homeWidget.pcKey", KEY_LUBE = "homeWidget.lubeLogin", KEY_KO = "homeWidget.kitchenToken";
+const T = THEMES[THEME_NAME] || THEMES.glow;
 const fm = FileManager.local();
 const CACHE = fm.joinPath(fm.documentsDirectory(), "home-widget-cache.json");
 const DAY = 864e5;
@@ -56,13 +68,35 @@ const dayLabel = (d) => { const n = daysTo(d); return n === 0 ? "Today" : n === 
 async function askKeys() {
   const a = new Alert();
   a.title = "Home widget keys";
-  a.message = "Saved in this iPhone's Keychain only. Leave a box empty to skip that card.";
+  a.message = "Saved in this iPhone's Keychain only. Leave a box empty to skip that part. Kitchen: your password is only used once to get a token and is not saved.";
   a.addSecureTextField("Gaming PC power key", Keychain.contains(KEY_PC) ? Keychain.get(KEY_PC) : "");
   a.addSecureTextField("LubeLogger username:password", Keychain.contains(KEY_LUBE) ? Keychain.get(KEY_LUBE) : "");
+  a.addTextField(key(KEY_KO) ? "Kitchen: connected (type to sign in again)" : "Kitchen (KitchenOwl) username", "");
+  a.addSecureTextField("Kitchen password", "");
   a.addAction("Save"); a.addCancelAction("Cancel");
   if (await a.presentAlert() === -1) return;
   const save = (k, v) => v.trim() ? Keychain.set(k, v.trim()) : (Keychain.contains(k) && Keychain.remove(k));
   save(KEY_PC, a.textFieldValue(0)); save(KEY_LUBE, a.textFieldValue(1));
+  const user = a.textFieldValue(2).trim(), pass = a.textFieldValue(3);
+  if (user && pass) {
+    try { Keychain.set(KEY_KO, await kitchenLogin(user, pass)); }
+    catch (e) { const x = new Alert(); x.title = "Kitchen"; x.message = e.message; x.addAction("OK"); await x.presentAlert(); }
+  }
+}
+// Same sign-in as the dashboard's "Connect Kitchen": a short token, swapped for a long-lived one.
+async function kitchenLogin(user, pass) {
+  const post = async (path, body, token) => {
+    const r = new Request(DASHBOARD + "/ko/api" + path); r.method = "POST"; r.timeoutInterval = 10;
+    r.headers = { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) };
+    r.body = JSON.stringify(body);
+    const text = await r.loadString(), code = r.response?.statusCode;
+    if (code === 401 || code === 400) throw new Error("Wrong username or password.");
+    if (!code || code >= 300) throw new Error("Couldn't reach Kitchen. Is the dashboard running?");
+    return JSON.parse(text);
+  };
+  const { access_token } = await post("/auth", { username: user, password: pass, device: "Home widget (iPhone)" });
+  try { return (await post("/auth/llt", { device: "Home widget (iPhone)" }, access_token)).longlived_token; }
+  catch { return access_token; }
 }
 const key = (k) => Keychain.contains(k) ? Keychain.get(k) : "";
 
@@ -206,10 +240,21 @@ async function loadEvents() {
     .map((e) => ({ title: e.title, start: e.start.getTime(), allDay: e.allDay, color: e.cal.color }));
 }
 
+// ---------- To-do (the KitchenOwl list called TODO_LIST_NAME, through the dashboard's /ko proxy) ----------
+async function loadTodo() {
+  if (!key(KEY_KO)) return null;
+  const h = { Authorization: "Bearer " + key(KEY_KO) };
+  const norm = (s) => String(s).toLowerCase().replace(/[\s\-_]/g, "");
+  const households = await get(DASHBOARD + "/ko/api/household", h);
+  const lists = await get(`${DASHBOARD}/ko/api/household/${households[0]?.id}/shoppinglist`, h);
+  const list = lists.find((l) => norm(l.name) === norm(TODO_LIST_NAME));
+  return list ? (list.items || []).map((it) => it.name) : [];
+}
+
 // ---------- Load everything (and keep the last good copy) ----------
 async function loadAll() {
   let cache = {}; try { if (fm.fileExists(CACHE)) cache = JSON.parse(fm.readString(CACHE)); } catch {}
-  const [weather, pc, garage, backup, events] = await Promise.allSettled([loadWeather(), loadPc(), loadGarage(), loadBackup(), loadEvents()]);
+  const [weather, pc, garage, backup, events, todo] = await Promise.allSettled([loadWeather(), loadPc(), loadGarage(), loadBackup(), loadEvents(), loadTodo()]);
   const ok = events.status === "fulfilled";                       // "connected" = the dashboard answered
   const data = {
     online: ok,
@@ -218,12 +263,15 @@ async function loadAll() {
     pc: pc.status === "fulfilled" ? pc.value : null,
     alerts: ok ? [...(backup.value || []), ...(garage.status === "fulfilled" ? garage.value : cache.alerts?.filter((a) => a.icon.startsWith("wrench")) || [])] : (cache.alerts || []),
     events: ok ? events.value : (cache.events || []),
+    todo: todo.status === "fulfilled" ? todo.value : (cache.todo ?? null),   // null = Kitchen not connected
   };
   if (ok) fm.writeString(CACHE, JSON.stringify(data));
   return data;
 }
 
 // ---------- Drawing ----------
+// The look follows the dashboard: a dark base with two soft coloured lights, see-through "glass"
+// cards with a thin border, small uppercase labels and the theme's accent colour.
 function txt(stack, s, size, color, weight = "regular", lines = 1) {
   const t = stack.addText(String(s));
   t.font = weight === "bold" ? Font.boldSystemFont(size) : weight === "semibold" ? Font.semiboldSystemFont(size) : weight === "medium" ? Font.mediumSystemFont(size) : Font.systemFont(size);
@@ -237,70 +285,122 @@ function icon(stack, name, size, color) {
 }
 function row(parent, spacing = 6) { const s = parent.addStack(); s.layoutHorizontally(); s.centerAlignContent(); s.spacing = spacing; return s; }
 
+// Background picture: the base colour plus two soft lights (many see-through ellipses on top of each other)
+function background(family) {
+  const W = 680, H = family === "small" ? 320 : family === "medium" ? 320 : 710;
+  const dc = new DrawContext(); dc.size = new Size(W, H); dc.opaque = true; dc.respectScreenScale = false;
+  dc.setFillColor(col(T.base)); dc.fillRect(new Rect(0, 0, W, H));
+  for (const g of [T.glowA, T.glowB]) {
+    if (!g) continue;
+    const [hex, alpha, x, y] = g, steps = 30, rx = W * 0.6, ry = H * 0.55;
+    for (let i = steps; i > 0; i--) {
+      const f = i / steps;
+      dc.setFillColor(col(hex, alpha / steps * 1.6));
+      dc.fillEllipse(new Rect(x * W - rx * f, y * H - ry * f, 2 * rx * f, 2 * ry * f));
+    }
+  }
+  return dc.getImage();
+}
+// A glass card with a small uppercase title and an optional count on the right
+function card(parent, title, count, pad = 12) {
+  const c = parent.addStack(); c.layoutVertically(); c.spacing = 5;
+  c.backgroundColor = col(T.glass[0], T.glass[1]); c.borderColor = col(T.edge[0], T.edge[1]); c.borderWidth = 1;
+  c.cornerRadius = 16; c.setPadding(pad, pad + 2, pad, pad + 2);
+  const h = row(c, 6); txt(h, title.toUpperCase(), 11, T.muted, "bold"); h.addSpacer();
+  if (count) txt(h, count, 11, T.faint, "medium");
+  return c;
+}
+function eventRow(parent, it, dim, wide) {
+  const r = row(parent, 8);
+  if (it.kind === "alert") {
+    icon(r, it.icon, 12, STATUS.warn);
+    const t = txt(r, it.text, 13, dim ? T.muted : T.text, "semibold"); t.minimumScaleFactor = 0.8;
+    r.addSpacer(); if (wide) txt(r, it.when, 12, STATUS.warn, "medium");
+    return;
+  }
+  const bar = r.addStack(); bar.size = new Size(3, 15); bar.backgroundColor = col(it.color, dim ? 0.4 : 1); bar.cornerRadius = 1.5;
+  const s = new Date(it.start), when = it.allDay ? (wide ? dayLabel(s) : "") : (wide ? `${dayLabel(s)} ${hhmm(s)}` : daysTo(s) === 0 ? hhmm(s) : `${s.toLocaleDateString("en-GB", { weekday: "short" })} ${hhmm(s)}`);
+  if (wide) { const w = r.addStack(); w.size = new Size(104, 0); const t = txt(w, when, 13, T.muted, "medium"); t.minimumScaleFactor = 0.8; w.addSpacer(); }
+  else if (when) txt(r, when, 12, T.muted, "medium");
+  txt(r, it.title, 13, dim ? T.muted : T.text, "medium");
+  r.addSpacer();
+}
+function todoRows(parent, todo, max, dim) {
+  if (!todo.length) { txt(parent, "Nothing to do. Nice.", 13, T.muted); return; }
+  for (const name of todo.slice(0, max)) {
+    const r = row(parent, 8); icon(r, "circle", 12, T.faint);
+    txt(r, name, 13, dim ? T.muted : T.text, "medium"); r.addSpacer();
+  }
+}
+
 function build(data, family) {
   const w = new ListWidget(), dim = !data.online;
-  const g = new LinearGradient(); g.colors = [col(THEME.bgTop), col(THEME.bgBottom)]; g.locations = [0, 1]; w.backgroundGradient = g;
-  w.setPadding(14, 16, 14, 16); w.url = DASHBOARD + "/";
+  w.backgroundImage = background(family);
+  w.setPadding(family === "medium" ? 12 : 14, 14, family === "medium" ? 12 : 14, 14); w.url = DASHBOARD + "/";
   w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 6e4);
-  const main = dim ? THEME.dim : THEME.text;
+  const main = dim ? T.muted : T.text;
   const large = family === "large" || family === "extraLarge", small = family === "small";
+  const alerts = SHOW.alerts ? data.alerts.map((a) => ({ kind: "alert", ...a })) : [];
+  const events = SHOW.events ? data.events.map((e) => ({ kind: "event", ...e })) : [];
+  const todo = SHOW.todo && Array.isArray(data.todo) ? data.todo : null;
 
-  // Top line: date, weather
+  // Top line: date on the left, weather on the right
   const top = row(w, 8);
   const left = top.addStack(); left.layoutVertically();
-  txt(left, new Date().toLocaleDateString("en-GB", { weekday: "long" }), small ? 13 : 15, THEME.dim, "medium");
-  txt(left, new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" }), small ? 17 : 22, main, "bold");
+  txt(left, new Date().toLocaleDateString("en-GB", { weekday: "long" }).toUpperCase(), 11, T.muted, "bold");
+  txt(left, new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" }), small ? 18 : 22, main, "bold");
   top.addSpacer();
   if (SHOW.weather && data.weather) {
     const wx = top.addStack(); wx.layoutVertically();
-    const t = row(wx, 4); icon(t, data.weather.icon, small ? 16 : 20, THEME.accent); txt(t, data.weather.temp + "°", small ? 20 : 26, main, "semibold");
-    if (!small) txt(wx, `H ${data.weather.hi}°  L ${data.weather.lo}°`, 12, THEME.dim);
+    const t = row(wx, 4); icon(t, data.weather.icon, small ? 16 : 20, T.accent); txt(t, data.weather.temp + "°", small ? 20 : 26, main, "semibold");
+    if (!small) txt(wx, `H ${data.weather.hi}°  L ${data.weather.lo}°`, 11, T.muted);
   }
-  w.addSpacer(small ? 6 : 10);
+  w.addSpacer(large ? 10 : 8);
 
-  // Status chips: PC, bins, offline
-  if (!small) {
+  // Small: just the next three things
+  if (small) {
+    for (const it of [...alerts, ...events].slice(0, 3)) { eventRow(w, it, dim, false); w.addSpacer(4); }
+    if (!alerts.length && !events.length) txt(w, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
+    w.addSpacer();
+    return w;
+  }
+
+  // Status line (large only): PC, bins, offline
+  if (large) {
     const chips = row(w, 12);
     if (SHOW.pc && data.pc) {
-      const c = row(chips, 5); icon(c, "desktopcomputer", 13, data.pc.on ? THEME.good : THEME.faint);
-      txt(c, data.pc.on ? `PC on${data.pc.temp != null ? " · " + data.pc.temp + "°C" : ""}` : `PC ${data.pc.why.toLowerCase()}`, 13, THEME.dim, "medium");
+      const c = row(chips, 5); icon(c, "desktopcomputer", 12, data.pc.on ? STATUS.good : T.faint);
+      txt(c, data.pc.on ? `PC on${data.pc.temp != null ? " · " + data.pc.temp + "°C" : ""}` : `PC ${data.pc.why.toLowerCase()}`, 12, T.muted, "medium");
     }
     if (SHOW.bins) {
       const b = nextBins(), n = daysTo(b.date), soon = n <= 1;
-      const c = row(chips, 5); icon(c, "trash.fill", 13, soon ? THEME.warn : THEME.faint);
-      txt(c, `${b.which} ${n === 0 ? "today" : n === 1 ? "tomorrow" : b.date.toLocaleDateString("en-GB", { weekday: "short" })}`, 13, soon ? THEME.warn : THEME.dim, "medium");
+      const c = row(chips, 5); icon(c, "trash.fill", 12, soon ? STATUS.warn : T.faint);
+      txt(c, `${b.which} ${n === 0 ? "today" : n === 1 ? "tomorrow" : b.date.toLocaleDateString("en-GB", { weekday: "short" })}`, 12, soon ? STATUS.warn : T.muted, "medium");
     }
     chips.addSpacer();
-    if (dim) { const c = row(chips, 4); icon(c, "wifi.slash", 12, THEME.bad); txt(c, "Offline", 12, THEME.bad, "semibold"); }
+    if (dim) { const c = row(chips, 4); icon(c, "wifi.slash", 11, STATUS.bad); txt(c, "Offline", 11, STATUS.bad, "semibold"); }
     w.addSpacer(10);
   }
 
-  // Rows: banners first, then events. How many fit depends on the size.
-  const maxRows = small ? 3 : large ? 9 : 3;
-  const alerts = SHOW.alerts ? data.alerts : [];
-  const items = [...alerts.map((a) => ({ kind: "alert", ...a })), ...(SHOW.events ? data.events : []).map((e) => ({ kind: "event", ...e }))].slice(0, maxRows);
-  if (large && items.length) { txt(w, alerts.length ? "Heads up & this week" : "This week", 12, THEME.faint, "semibold"); w.addSpacer(6); }
-  for (const it of items) {
-    const r = row(w, 8);
-    if (it.kind === "alert") {
-      icon(r, it.icon, 13, THEME.warn);
-      const t = txt(r, it.text, small ? 12 : 14, main, "semibold"); t.minimumScaleFactor = 0.8;
-      r.addSpacer(); if (!small) txt(r, it.when, 12, THEME.warn, "medium");
-    } else {
-      const bar = r.addStack(); bar.size = new Size(3, small ? 14 : 16); bar.backgroundColor = col(it.color, dim ? 0.4 : 1); bar.cornerRadius = 1.5;
-      const s = new Date(it.start);
-      if (!small) { const when = r.addStack(); when.size = new Size(86, 0); txt(when, `${dayLabel(s)} ${it.allDay ? "" : hhmm(s)}`.trim(), 13, THEME.dim, "medium"); }
-      txt(r, small ? `${it.allDay ? dayLabel(s) : hhmm(s)} ${it.title}` : it.title, small ? 12 : 14, main, "medium");
-      r.addSpacer();
-    }
-    w.addSpacer(large ? 7 : 5);
+  // Cards: "This week" (heads-up banners first) and "To-do"
+  const weekRows = large ? (todo ? 4 : 8) : 2, todoMax = large ? 3 : 2;
+  const items = [...alerts, ...events].slice(0, weekRows);
+  const holder = large ? w : row(w, 8);                       // large: cards stacked; medium: side by side
+  if (!large) holder.topAlignContent();
+  const wk = card(holder, alerts.length ? "Heads up · this week" : "This week", large && events.length ? `${events.length} coming up` : "", large ? 10 : 8);
+  if (!large) wk.size = new Size(todo ? 190 : 0, 0);
+  for (const it of items) eventRow(wk, it, dim, large);
+  if (!items.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
+  if (todo) {
+    if (large) w.addSpacer(8);
+    const td = card(holder, "To-do", todo.length > todoMax ? `${todo.length} in all` : "", large ? 10 : 8);
+    todoRows(td, todo, todoMax, dim);
   }
-  if (!items.length) txt(w, dim ? "Dashboard offline" : "Nothing planned", 14, THEME.dim, "medium");
   w.addSpacer();
 
   // Footer: only when the data is old
-  if (dim && data.at && !small) {
-    const f = row(w, 4); txt(f, "Last updated", 11, THEME.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(THEME.faint);
+  if (dim && data.at && large) {
+    const f = row(w, 4); txt(f, "Last updated", 11, T.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(T.faint);
   }
   return w;
 }
