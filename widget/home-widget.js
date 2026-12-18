@@ -51,7 +51,7 @@ const THEMES = {
 const STATUS = { warn: "#fb923c", good: "#4ade80", bad: "#fb7185" };  // the same in every theme
 // ============================================================
 
-const KEY_PC = "homeWidget.pcKey", KEY_LUBE = "homeWidget.lubeLogin", KEY_KO = "homeWidget.kitchenToken";
+const KEY_PC = "homeWidget.pcKey", KEY_LUBE = "homeWidget.lubeLogin", KEY_KO = "homeWidget.kitchenToken", KEY_GYM = "homeWidget.gymToken";
 const T = THEMES[THEME_NAME] || THEMES.glow;
 const fm = FileManager.local();
 const CACHE = fm.joinPath(fm.documentsDirectory(), "home-widget-cache.json");
@@ -71,13 +71,14 @@ async function askKeys() {
   a.message = "Saved in this iPhone's Keychain only. Leave a box empty to skip that part. Kitchen: your password is only used once to get a token and is not saved.";
   a.addSecureTextField("Gaming PC power key", Keychain.contains(KEY_PC) ? Keychain.get(KEY_PC) : "");
   a.addSecureTextField("LubeLogger username:password", Keychain.contains(KEY_LUBE) ? Keychain.get(KEY_LUBE) : "");
+  a.addSecureTextField("openGym token (same as the dashboard's)", Keychain.contains(KEY_GYM) ? Keychain.get(KEY_GYM) : "");
   a.addTextField(key(KEY_KO) ? "Kitchen: connected (type to sign in again)" : "Kitchen (KitchenOwl) username", "");
   a.addSecureTextField("Kitchen password", "");
   a.addAction("Save"); a.addCancelAction("Cancel");
   if (await a.presentAlert() === -1) return;
   const save = (k, v) => v.trim() ? Keychain.set(k, v.trim()) : (Keychain.contains(k) && Keychain.remove(k));
-  save(KEY_PC, a.textFieldValue(0)); save(KEY_LUBE, a.textFieldValue(1));
-  const user = a.textFieldValue(2).trim(), pass = a.textFieldValue(3);
+  save(KEY_PC, a.textFieldValue(0)); save(KEY_LUBE, a.textFieldValue(1)); save(KEY_GYM, a.textFieldValue(2));
+  const user = a.textFieldValue(3).trim(), pass = a.textFieldValue(4);
   if (user && pass) {
     try { Keychain.set(KEY_KO, await kitchenLogin(user, pass)); }
     catch (e) { const x = new Alert(); x.title = "Kitchen"; x.message = e.message; x.addAction("OK"); await x.presentAlert(); }
@@ -141,8 +142,8 @@ function nextBins() {
 }
 
 // ---------- Garage banners (LubeLogger reminders) ----------
-async function loadGarage() {
-  const login = key(KEY_LUBE); if (!login) return [];
+async function loadGarage() {  // every reminder, soonest first; "alert" marks the ones that become banners
+  const login = key(KEY_LUBE); if (!login) return null;
   const h = { "culture-invariant": "1", Authorization: login.includes(":") ? "Basic " + Data.fromString(login).toBase64String() : undefined, "x-api-key": login.includes(":") ? undefined : login };
   Object.keys(h).forEach((k) => h[k] === undefined && delete h[k]);
   const pick = (o, k) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
@@ -153,9 +154,8 @@ async function loadGarage() {
   return rs.map((r) => {
     const what = pick(r, "description") || "Reminder", days = parseInt(pick(r, "dueDays"), 10), u = rank[String(pick(r, "urgency"))] ?? 3;
     const early = (GARAGE_EARLY.find((g) => g.match.test(what)) || { days: ALERT_DAYS }).days;
-    if (!(u <= 1 || (!isNaN(days) && days <= early))) return null;
-    return { text: `${what}${names[String(pick(r, "vehicleId"))] ? " · " + names[String(pick(r, "vehicleId"))] : ""}`, when: u === 0 ? "overdue" : isNaN(days) ? "due soon" : "due " + whenText(days), icon: "wrench.and.screwdriver.fill", sort: isNaN(days) ? 0 : days };
-  }).filter(Boolean).sort((a, b) => a.sort - b.sort);
+    return { alert: u <= 1 || (!isNaN(days) && days <= early), text: `${what}${names[String(pick(r, "vehicleId"))] ? " · " + names[String(pick(r, "vehicleId"))] : ""}`, when: u === 0 ? "overdue" : isNaN(days) ? "due soon" : "due " + whenText(days), icon: "wrench.and.screwdriver.fill", sort: isNaN(days) ? 0 : days };
+  }).sort((a, b) => a.sort - b.sort);
 }
 
 // ---------- Backup banner (backup-status.json, once the home server writes it) ----------
@@ -240,30 +240,55 @@ async function loadEvents() {
     .map((e) => ({ title: e.title, start: e.start.getTime(), allDay: e.allDay, color: e.cal.color }));
 }
 
-// ---------- To-do (the KitchenOwl list called TODO_LIST_NAME, through the dashboard's /ko proxy) ----------
-async function loadTodo() {
+// ---------- Kitchen: to-dos (the list called TODO_LIST_NAME), shopping list and tonight's dinner ----------
+async function loadKitchen() {
   if (!key(KEY_KO)) return null;
   const h = { Authorization: "Bearer " + key(KEY_KO) };
   const norm = (s) => String(s).toLowerCase().replace(/[\s\-_]/g, "");
   const households = await get(DASHBOARD + "/ko/api/household", h);
   const lists = await get(`${DASHBOARD}/ko/api/household/${households[0]?.id}/shoppinglist`, h);
-  const list = lists.find((l) => norm(l.name) === norm(TODO_LIST_NAME));
-  return list ? (list.items || []).map((it) => it.name) : [];
+  const list = lists.find((l) => norm(l.name) === norm(TODO_LIST_NAME)), shop = lists.find((l) => l !== list);
+  let dinner = null;
+  try {
+    const today = new Date(), k = (d) => d.toISOString().slice(0, 10);
+    const local = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const meals = await get(`${DASHBOARD}/ko/api/household/${households[0]?.id}/planner`, h);
+    dinner = meals.filter((m) => m.cooking_date && k(new Date(m.cooking_date)) === local).map((m) => m.recipe?.name || "Meal").join(", ") || null;
+  } catch {}
+  return { todo: list ? (list.items || []).map((it) => it.name) : [], shop: shop ? (shop.items || []).map((it) => it.name) : null, dinner };
+}
+
+// ---------- Gym this week (openGym, through the dashboard's /gym proxy) ----------
+async function loadGym() {
+  if (!key(KEY_GYM)) return null;
+  const d = await get(DASHBOARD + "/gym/api/token/data", { Authorization: "Bearer " + key(KEY_GYM) });
+  const ws = (d.state?.workouts || []).filter((x) => x?.d).sort((a, b) => a.d.localeCompare(b.d));
+  const mon = startOfToday(); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const keys = [...Array(7)].map((_, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i);
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; });
+  const done = new Set(ws.map((x) => x.d)), last = ws.at(-1);
+  return { days: keys.map((k) => done.has(k)), today: (new Date().getDay() + 6) % 7, count: keys.filter((k) => done.has(k)).length,
+    last: last ? `${last.name || "Workout"}, ${dayLabel(new Date(last.d + "T12:00"))}` : null };
 }
 
 // ---------- Load everything (and keep the last good copy) ----------
 async function loadAll() {
   let cache = {}; try { if (fm.fileExists(CACHE)) cache = JSON.parse(fm.readString(CACHE)); } catch {}
-  const [weather, pc, garage, backup, events, todo] = await Promise.allSettled([loadWeather(), loadPc(), loadGarage(), loadBackup(), loadEvents(), loadTodo()]);
+  const [weather, pc, garage, backup, events, kitchen, gym] = await Promise.allSettled([loadWeather(), loadPc(), loadGarage(), loadBackup(), loadEvents(), loadKitchen(), loadGym()]);
+  const kit = kitchen.status === "fulfilled" ? kitchen.value : null, car = garage.status === "fulfilled" ? garage.value : null;
   const ok = events.status === "fulfilled";                       // "connected" = the dashboard answered
   const data = {
     online: ok,
     at: ok ? Date.now() : cache.at,
     weather: weather.status === "fulfilled" ? weather.value : cache.weather,
     pc: pc.status === "fulfilled" ? pc.value : null,
-    alerts: ok ? [...(backup.value || []), ...(garage.status === "fulfilled" ? garage.value : cache.alerts?.filter((a) => a.icon.startsWith("wrench")) || [])] : (cache.alerts || []),
+    alerts: ok ? [...(backup.value || []), ...(car ? car.filter((r) => r.alert) : cache.alerts?.filter((a) => a.icon.startsWith("wrench")) || [])] : (cache.alerts || []),
+    garage: car ? car.slice(0, 2) : (cache.garage ?? null),       // the next reminders, for the tall size
+    gym: gym.status === "fulfilled" ? gym.value : (cache.gym ?? null),
     events: ok ? events.value : (cache.events || []),
-    todo: todo.status === "fulfilled" ? todo.value : (cache.todo ?? null),   // null = Kitchen not connected
+    todo: kitchen.status === "fulfilled" ? kit?.todo ?? null : (cache.todo ?? null),   // null = Kitchen not connected
+    shop: kitchen.status === "fulfilled" ? kit?.shop ?? null : (cache.shop ?? null),
+    dinner: kitchen.status === "fulfilled" ? kit?.dinner ?? null : (cache.dinner ?? null),
   };
   if (ok) fm.writeString(CACHE, JSON.stringify(data));
   return data;
@@ -340,7 +365,9 @@ function build(data, family) {
   w.setPadding(family === "medium" ? 12 : 14, 14, family === "medium" ? 12 : 14, 14); w.url = DASHBOARD + "/";
   w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 6e4);
   const main = dim ? T.muted : T.text;
-  const large = family === "large" || family === "extraLarge", small = family === "small";
+  // "tall" = the iPhone's full-height size (iOS 27). Any size this script doesn't know is drawn as tall on an iPhone.
+  const tall = !["small", "medium", "large"].includes(family) && Device.isPhone();
+  const large = family !== "small" && family !== "medium", small = family === "small";
   const alerts = SHOW.alerts ? data.alerts.map((a) => ({ kind: "alert", ...a })) : [];
   const events = SHOW.events ? data.events.map((e) => ({ kind: "event", ...e })) : [];
   const todo = SHOW.todo && Array.isArray(data.todo) ? data.todo : null;
@@ -384,10 +411,11 @@ function build(data, family) {
   }
 
   // Cards: "This week" (heads-up banners first) and "To-do"
-  const weekRows = large ? (todo ? 4 : 8) : 2, todoMax = large ? 3 : 2;
+  const weekRows = tall ? 6 : large ? (todo ? 4 : 8) : 2, todoMax = tall ? 4 : large ? 3 : 2;
   const items = [...alerts, ...events].slice(0, weekRows);
   const holder = large ? w : row(w, 8);                       // large: cards stacked; medium: side by side
   if (!large) holder.topAlignContent();
+  if (tall) return buildTall(w, data, items, todo, todoMax, events.length, alerts.length, dim);
   const wk = card(holder, alerts.length ? "Heads up · this week" : "This week", large && events.length ? `${events.length} coming up` : "", large ? 10 : 8);
   if (!large) wk.size = new Size(todo ? 190 : 0, 0);
   for (const it of items) eventRow(wk, it, dim, large);
@@ -406,16 +434,58 @@ function build(data, family) {
   return w;
 }
 
+// The tall iPhone size: This week, then To-do beside Kitchen, then At a glance (garage, gym)
+function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
+  const wk = card(w, nAlerts ? "Heads up · this week" : "This week", nEvents ? `${nEvents} coming up` : "", 10);
+  for (const it of items) eventRow(wk, it, dim, true);
+  if (!items.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
+  w.addSpacer(8);
+  if (todo || data.shop || data.dinner) {
+    const pair = row(w, 8); pair.topAlignContent();
+    const td = card(pair, "To-do", todo && todo.length > todoMax ? `${todo.length}` : "", 10); td.size = new Size(155, 0);
+    if (todo) todoRows(td, todo, todoMax, dim); else txt(td, "Connect Kitchen", 13, T.muted);
+    const kc = card(pair, "Kitchen", "", 10);
+    const d = row(kc, 6); icon(d, "fork.knife", 12, T.faint); txt(d, data.dinner || "No dinner planned", 13, data.dinner ? (dim ? T.muted : T.text) : T.muted, "medium"); d.addSpacer();
+    if (data.shop) {
+      const s = row(kc, 6); icon(s, "cart.fill", 12, T.faint); txt(s, data.shop.length ? `${data.shop.length} to buy` : "Shopping list empty", 13, T.muted, "medium"); s.addSpacer();
+      for (const name of data.shop.slice(0, 2)) { const r = row(kc, 6); r.addSpacer(18); txt(r, name, 12, T.muted); r.addSpacer(); }
+    }
+    w.addSpacer(8);
+  }
+  if (data.garage || data.gym) {
+    const gc = card(w, "At a glance", "", 10);
+    for (const r of data.garage || []) {
+      const x = row(gc, 8); icon(x, "car.fill", 12, r.alert ? STATUS.warn : T.faint);
+      txt(x, r.text, 13, dim ? T.muted : T.text, "medium"); x.addSpacer(); txt(x, r.when, 12, r.alert ? STATUS.warn : T.muted, "medium");
+    }
+    if (data.gym) {
+      const x = row(gc, 8); icon(x, "dumbbell.fill", 12, T.faint);
+      txt(x, `${data.gym.count} workout${data.gym.count === 1 ? "" : "s"} this week`, 13, dim ? T.muted : T.text, "medium"); x.addSpacer();
+      const dots = row(x, 4);
+      data.gym.days.forEach((on, i) => {
+        const c = dots.addStack(); c.size = new Size(14, 14); c.cornerRadius = 7; c.centerAlignContent();
+        c.backgroundColor = on ? col(T.text) : col(T.text, 0.12);
+        if (i === data.gym.today) { c.borderColor = col(T.text, 0.8); c.borderWidth = 1; }
+        txt(c, "MTWTFSS"[i], 8, on ? T.base : T.muted, "bold");
+      });
+      if (data.gym.last) { const l = row(gc, 8); l.addSpacer(20); txt(l, "Last: " + data.gym.last, 12, T.muted); l.addSpacer(); }
+    }
+  }
+  w.addSpacer();
+  if (dim && data.at) { const f = row(w, 4); txt(f, "Last updated", 11, T.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(T.faint); }
+  return w;
+}
+
 // ---------- Run ----------
 if (config.runsInApp && !config.runsInWidget) {                 // opened in the Scriptable app: keys or preview
   const a = new Alert(); a.title = "Home widget";
-  a.addAction("Preview large"); a.addAction("Preview medium"); a.addAction("Change keys"); a.addCancelAction("Close");
+  a.addAction("Preview large"); a.addAction("Preview medium"); a.addAction("Change keys"); a.addAction("Preview tall"); a.addCancelAction("Close");
   const pick = await a.presentSheet();
   if (pick === 2) await askKeys();
-  else if (pick === 0 || pick === 1) {
+  else if (pick === 0 || pick === 1 || pick === 3) {
     if (!key(KEY_PC) && !key(KEY_LUBE)) await askKeys();
-    const w = build(await loadAll(), pick === 0 ? "large" : "medium");
-    pick === 0 ? await w.presentLarge() : await w.presentMedium();
+    const w = build(await loadAll(), pick === 0 ? "large" : pick === 1 ? "medium" : "tall");
+    pick === 0 ? await w.presentLarge() : pick === 1 ? await w.presentMedium() : await (w.presentExtraLarge ? w.presentExtraLarge() : w.presentLarge());
   }
 } else {
   Script.setWidget(build(await loadAll(), config.widgetFamily || "large"));
