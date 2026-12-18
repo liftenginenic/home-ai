@@ -35,6 +35,7 @@ const ALERT_DAYS = 7;                                       // banners for thing
 const GARAGE_EARLY = [{ match: /\bMOT\b/i, days: 30 }, { match: /servic/i, days: 60 }];  // like the dashboard
 const DAYS_AHEAD = 14;                                      // how far ahead to look for events
 const REFRESH_MINUTES = 15;                                 // iOS decides the real timing; this is a hint
+const MEDIUM_HEIGHT = 152;                                  // usable height of the medium widget in points; lower it if the cards get cut off
 const TALL_HEIGHT = 610;                                    // usable height of the tall widget in points (measured on Nico's iPhone); lower it if the bottom gets cut off
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
 const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true };  // switch parts off here
@@ -448,29 +449,32 @@ function glanceRow(parent, sym, symColor, label, value, valueColor, dim) {
   x.addSpacer(); if (value) txt(x, value, 12, valueColor || T.muted, "medium");
   return x;
 }
-// The medium size: one slim top line, then one full-width card with the next events and the first to-do,
-// so titles get the whole width. Spare height is shared out as spacing.
+// The medium size: date and weather on top, then This week (left) and To-do (right) as two cards of the
+// same height that reach the bottom of the widget. Long titles are cut short on purpose.
 function buildMedium(w, data, alerts, events, todo, dim) {
-  const top = row(w, 6);
-  txt(top, new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase(), 11, T.muted, "bold");
+  const top = row(w, 8);
+  const left = top.addStack(); left.layoutVertically();
+  txt(left, new Date().toLocaleDateString("en-GB", { weekday: "long" }).toUpperCase(), 11, T.muted, "bold");
+  txt(left, new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" }), 20, dim ? T.muted : T.text, "bold");
   top.addSpacer();
-  if (SHOW.weather && data.weather) {
-    icon(top, data.weather.icon, 14, T.accent); txt(top, data.weather.temp + "°", 15, dim ? T.muted : T.text, "semibold");
-    txt(top, `H ${data.weather.hi}° L ${data.weather.lo}°`, 11, T.muted);
-  }
   if (dim) { icon(top, "wifi.slash", 11, STATUS.bad); }
-  w.addSpacer();
-  const items = [...alerts, ...events].slice(0, 3);              // the next 3 things, then the first to-do
-  const c = card(w, "Coming up", events.length > items.length ? `${events.length} in 2 weeks` : "", 9); c.spacing = todo ? 5 : 7;
-  for (const it of items) eventRow(c, it, dim, true);
-  if (!items.length) txt(c, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
-  if (todo) {
-    const r = row(c, 8); const ic = r.addStack(); ic.size = new Size(104, 0);
-    const lab = row(ic, 6); icon(lab, todo.length ? "circle" : "checkmark.circle", 12, T.faint);
-    txt(lab, todo.length > 1 ? `To-do · ${todo.length}` : "To-do", 13, T.muted, "semibold"); ic.addSpacer();
-    txt(r, todo[0] || "Nothing to do. Nice.", 13, dim || !todo.length ? T.muted : T.text, "medium"); r.addSpacer();
+  if (SHOW.weather && data.weather) {
+    const wx = top.addStack(); wx.layoutVertically();
+    const t = row(wx, 4); icon(t, data.weather.icon, 18, T.accent); txt(t, data.weather.temp + "°", 24, dim ? T.muted : T.text, "semibold");
+    txt(wx, `H ${data.weather.hi}°  L ${data.weather.lo}°`, 11, T.muted);
   }
-  w.addSpacer();
+  w.addSpacer(8);
+  const width = Math.max(290, Device.screenSize().width - 87), h = MEDIUM_HEIGHT - 52;
+  const pair = row(w, 8); pair.topAlignContent();
+  const items = [...alerts, ...events].slice(0, 3);
+  const wk = card(pair, "This week", "", 9); wk.size = new Size(todo ? Math.round((width - 8) * 0.6) : width, h);
+  for (const it of items) eventRow(wk, it, dim, false);
+  if (!items.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
+  wk.addSpacer();                                                      // keeps the rows at the top of the taller card
+  if (todo) {
+    const td = card(pair, "To-do", todo.length > 3 ? `${todo.length}` : "", 9); td.size = new Size(width - 8 - Math.round((width - 8) * 0.6), h);
+    todoRows(td, todo, 3, dim); td.addSpacer();
+  }
   return w;
 }
 
