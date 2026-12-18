@@ -388,6 +388,14 @@
     <label for="sThink" style="margin:0;color:var(--text);font-size:15px;letter-spacing:0;text-transform:none">Thinking mode<br><span class="hint" style="margin:0">Smarter on hard questions, slower</span></label>
     <input id="sThink" type="checkbox">
   </div>
+  <div class="field">
+    <label>Move to another device</label>
+    <div class="row" style="margin-top:0">
+      <button class="btn" id="copySettingsBtn">Copy settings</button>
+      <button class="btn" id="pasteSettingsBtn">Paste settings</button>
+    </div>
+    <div class="hint">Copy here, then Paste in the other copy of the app (or after re-adding the icon). It includes your keys, so copy something else afterwards to clear the clipboard.</div>
+  </div>
   <div class="row">
     <button class="btn" id="testBtn">Test connection</button>
     <button class="btn primary" id="saveBtn">Save</button>
@@ -1388,6 +1396,21 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   $("saveBtn").onclick = () => {
     settings = readSettingsForm(); LS.set("homeai.settings", settings); shareSettings();
     closeAll(); toast("Saved"); updateModes(); refreshStatus();
+  };
+  // Copy / Paste settings: moves addresses and keys to another copy of the app in two taps.
+  $("copySettingsBtn").onclick = async () => {
+    const text = JSON.stringify({ homeai: 1, settings: readSettingsForm() });
+    try { await navigator.clipboard.writeText(text); toast("Settings copied"); }
+    catch { toast("Couldn't copy. Try again from Safari."); }
+  };
+  $("pasteSettingsBtn").onclick = async () => {
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { toast("Couldn't read the clipboard"); return; }
+    let s = null;
+    try { const d = JSON.parse(text); if (d && d.homeai === 1) s = cleanSettings(d.settings); } catch {}
+    if (!s || !s.url) { toast("No Home AI settings on the clipboard"); return; }
+    settings = Object.assign({}, DEFAULTS, s); LS.set("homeai.settings", settings); shareSettings();
+    openSettings(); toast("Settings pasted and saved"); updateModes(); refreshStatus();
   };
   $("testBtn").onclick = async () => {
     const out = $("testResult");
