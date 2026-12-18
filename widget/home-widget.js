@@ -37,7 +37,7 @@ const DAYS_AHEAD = 14;                                      // how far ahead to 
 const REFRESH_MINUTES = 15;                                 // iOS decides the real timing; this is a hint
 const TALL_HEIGHT = 610;                                    // usable height of the tall widget in points (measured on Nico's iPhone); lower it if the bottom gets cut off
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
-const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true, scene: true };  // switch parts off here
+const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true };  // switch parts off here
 const THEME_NAME = "smoke";                                  // glow, wine, aurora, smoke, dusk or liftengine (the dashboard's themes)
 // Colours copied from the dashboard's themes. glowA/glowB are the two soft lights in the background
 // (colour, opacity, where: x and y from 0 to 1). glass = the see-through cards, edge = their thin border.
@@ -446,76 +446,7 @@ function glanceRow(parent, sym, symColor, label, value, valueColor, dim) {
   x.addSpacer(); if (value) txt(x, value, 12, valueColor || T.muted, "medium");
   return x;
 }
-// ---------- Pixel game scene (just for fun) ----------
-// A little original 8-bit hero in a side-scroller level, redrawn at every refresh: walking, jumping over
-// a slime or grabbing coins in the day, asleep by a campfire at night, with rain when it's raining.
-// The hero walks further along the level as the day goes on. The HUD's XP bar is how much of the day has gone.
-const SPRITES = {
-  hero: ["..h..h..h...", ".hhh.hhhhh..", "hhhhhhhhhhh.", ".rrrrrrrrrrr", ".hsssssss.r.", "..sesssse..r", "..sssmsss...",
-         "...bbbbb...w", "..bbbbbbb.w.", ".s.bbbbb.sw.", "...bbbbb....", "...dd.dd....", "...dd.dd....", "..ddd.ddd..."],
-  walk: ["...dd..dd...", "..dd....dd..", "..dd....dd.."],              // replaces the last 3 rows for a step
-  sleep:["............", "............", "..h..h..h...", ".hhh.hhhhh..", "hhhhhhhhhh..", ".rrrrrrrrrr.", ".hsssssss.rr",
-         "..s-sss-s...", ".bbbbbbbbbbd", "bbbbbbbbbbbd"],                // lying down, eyes shut
-  slime:["..gggg..", ".gggggg.", "gglggggg", "gegggegg", "gggggggg", ".gggggg."],
-  coin: [".yy.", "yyyy", "yyly", ".yy."],
-  heart:[".r.r.", "rrrrr", "rrrrr", ".rrr.", "..r.."],
-  fire: ["..y...", ".yoy..", ".yooy.", "yoooy.", "wwwwww"],
-};
-const PAL = { h: "#38bdf8", r: "#fb7185", s: "#fcd9b6", e: "#111827", m: "#f43f5e", "-": "#111827", b: "#e5e7eb", d: "#4b5563",
-  w: "#cbd5e1", g: "#4ade80", l: "#bbf7d0", y: "#facc15", o: "#fb923c" };
-function sprite(dc, rows, x, y, px, flip = false) {
-  rows.forEach((line, j) => [...line].forEach((ch, i) => {
-    if (ch === "." || !PAL[ch]) return;
-    dc.setFillColor(col(PAL[ch])); dc.fillRect(new Rect(x + (flip ? line.length - 1 - i : i) * px, y + j * px, px, px));
-  }));
-}
-function scene(W, H, weather) {
-  const S = 2, dc = new DrawContext(); dc.size = new Size(W * S, H * S); dc.opaque = false; dc.respectScreenScale = false;
-  const w = W * S, h = H * S, now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
-  let seed = Math.floor(now.getTime() / 6e5); const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  const px = Math.max(3, Math.floor(h / 30)), ground = h - px * 4, night = hr < 7 || hr >= 22;
-  dc.setFillColor(col(T.glass[0], T.glass[1])); dc.fillRect(new Rect(0, 0, w, h));
-  // sky: stars at night, blocky clouds in the day
-  if (night) for (let i = 0; i < 30; i++) { dc.setFillColor(col(T.text, 0.3 + rnd() * 0.5)); dc.fillRect(new Rect(rnd() * w, rnd() * ground * 0.7, px / 2 + 1, px / 2 + 1)); }
-  else for (let i = 0; i < 3; i++) { const cx = rnd() * w, cy = px * 3 + rnd() * ground * 0.3; dc.setFillColor(col(T.text, 0.12));
-    dc.fillRect(new Rect(cx, cy, px * 10, px * 2)); dc.fillRect(new Rect(cx + px * 2, cy - px * 2, px * 5, px * 2)); }
-  // far hills, then the ground: a row of blocks with a lighter top edge
-  dc.setFillColor(col(T.text, 0.07));
-  for (let x = 0; x < w; x += px * 8) { const hh = px * (3 + Math.floor(rnd() * 6)); dc.fillRect(new Rect(x, ground - hh, px * 8, hh)); }
-  for (let x = 0; x < w; x += px * 4) {
-    dc.setFillColor(col(T.text, 0.16)); dc.fillRect(new Rect(x, ground, px * 4 - 2, px * 4));
-    dc.setFillColor(col(T.text, 0.32)); dc.fillRect(new Rect(x, ground, px * 4 - 2, px));
-  }
-  // HUD: hearts on the left, XP bar (share of the day gone) on the right
-  for (let i = 0; i < 3; i++) sprite(dc, SPRITES.heart, px * 2 + i * px * 6, px * 2, Math.max(2, px * 0.8));
-  const bw = px * 22, bx = w - bw - px * 2;
-  dc.setFillColor(col(T.text, 0.15)); dc.fillRect(new Rect(bx, px * 2, bw, px * 2));
-  dc.setFillColor(col("#facc15")); dc.fillRect(new Rect(bx, px * 2, bw * (hr / 24), px * 2));
-  dc.setTextColor(col(T.muted)); dc.setFont(Font.boldMonospacedSystemFont(px * 2.4)); dc.drawText("XP", new Point(bx - px * 6, px * 1.3));
-  // the hero
-  const heroW = 12 * px, heroH = 14 * px, hx = px * 6 + (w - heroW - px * 12) * (hr / 24);
-  if (night) {
-    const sx = w * 0.35;                                                // camp in the middle of the level at night
-    sprite(dc, SPRITES.sleep, sx, ground - SPRITES.sleep.length * px, px);
-    sprite(dc, SPRITES.fire, sx + heroW + px * 4, ground - 5 * px, px);
-    dc.setTextColor(col(T.text, 0.8)); dc.setFont(Font.boldMonospacedSystemFont(px * 3));
-    dc.drawText("z", new Point(sx + px * 8, ground - px * 14)); dc.drawText("Z", new Point(sx + px * 11, ground - px * 19));
-  } else {
-    const mood = Math.floor(rnd() * 3);                                  // 0 walk, 1 jump over a slime, 2 coins
-    const rows = rnd() < 0.5 ? SPRITES.hero : [...SPRITES.hero.slice(0, 11), ...SPRITES.walk];
-    const lift = mood === 1 ? px * 8 : 0;
-    if (mood === 1) sprite(dc, SPRITES.slime, hx + heroW + px * 2, ground - 6 * px, px);
-    if (mood === 2) for (let i = 0; i < 4; i++) sprite(dc, SPRITES.coin, hx + heroW + px * (3 + i * 7), ground - px * (12 + (i % 2) * 3), px);
-    sprite(dc, rows, hx, ground - heroH - lift, px);
-    if (mood === 1) { dc.setFillColor(col(T.text, 0.25)); dc.fillRect(new Rect(hx + px * 2, ground - px, heroW - px * 4, px)); }  // shadow
-  }
-  // rain
-  if (weather && /rain|bolt|snow/.test(weather.icon)) { dc.setFillColor(col("#93c5fd", 0.6));
-    for (let i = 0; i < 40; i++) dc.fillRect(new Rect(rnd() * w, rnd() * ground, Math.max(2, px / 2), px * 2)); }
-  return dc.getImage();
-}
-
-// How many events fit (at most 6, so the scene gets the room when nothing is urgent). Each card is about 38 pt plus 22 per line.
+// How many events fit (at most 6; spare room is shared out as spacing). Each card is about 38 pt plus 22 per line.
 function fitEvents(todo, urgent) {
   const cardH = (n) => 38 + 22 * n;
   const used = 77 + 38 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(5) + (urgent.length ? cardH(Math.min(3, urgent.length)) : 40);
@@ -531,17 +462,22 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   if (pc?.on && pc.temp >= 80) urgent.push({ icon: "thermometer.high", text: "Graphics card running hot", when: `${pc.temp}°C` });
 
   const events = items.filter((it) => it.kind === "event").slice(0, fitEvents(todo, urgent)), nShown = Math.max(1, events.length);
-  const wk = card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10);
+  // Spread the spare height: part goes into the gaps between lines inside the cards, the rest between the cards
+  const nTodo = Math.max(1, Math.min(3, todo?.length || 0)), nUrgent = urgent.length ? Math.min(3, urgent.length) : 0;
+  const spare = TALL_HEIGHT - (77 + 38 + 22 * nShown + 38 + 22 * nTodo + 38 + 22 * 5 + (nUrgent ? 38 + 22 * nUrgent : 40)) - 24;
+  const gap = 5 + Math.max(0, Math.min(7, Math.floor(spare * 0.6 / (nShown + nTodo + 5 + nUrgent))));
+  const spaced = (c) => { c.spacing = gap; return c; };
+  const wk = spaced(card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10));
   for (const it of events) eventRow(wk, it, dim, true);
   if (!events.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
   w.addSpacer();   // flexible: spare height is shared out evenly between the cards
 
-  const td = card(w, "To-do", todo && todo.length > todoMax ? `${todo.length} in all` : "", 10);
+  const td = spaced(card(w, "To-do", todo && todo.length > todoMax ? `${todo.length} in all` : "", 10));
   if (todo) todoRows(td, todo, todoMax, dim); else txt(td, "Add your Kitchen login in Change keys", 12, T.muted);
   w.addSpacer();   // flexible: spare height is shared out evenly between the cards
 
   // At a glance: one line each, with a hint where a key is missing
-  const gc = card(w, "At a glance", "", 10);
+  const gc = spaced(card(w, "At a glance", "", 10));
   glanceRow(gc, "fork.knife", T.faint, data.dinner ? `Dinner: ${data.dinner}` : "No dinner planned", "", null, dim || !data.dinner);
   if (data.shop) glanceRow(gc, "cart.fill", T.faint, data.shop.length ? `Shopping: ${data.shop.slice(0, 3).join(", ")}` : "Shopping list empty", data.shop.length > 3 ? `${data.shop.length} items` : "", null, dim || !data.shop.length);
   if (pc?.on) glanceRow(gc, "desktopcomputer", STATUS.good, pc.model ? `AI: ${pc.model}` : pc.ollama ? "PC on, no AI model loaded" : "PC on, Ollama is off",
@@ -564,7 +500,7 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   // Urgent box: orange with up to 3 items, or a calm "All clear" line when nothing needs you
   w.addSpacer();   // flexible: spare height is shared out evenly between the cards
   if (urgent.length) {
-    const u = card(w, "Urgent", urgent.length > 3 ? `${urgent.length}` : "", 10);
+    const u = spaced(card(w, "Urgent", urgent.length > 3 ? `${urgent.length}` : "", 10));
     u.borderColor = col(STATUS.warn, 0.6); u.backgroundColor = col(STATUS.warn, 0.12);
     for (const a of urgent.slice(0, 3)) glanceRow(u, a.icon, STATUS.warn, a.text, a.when, STATUS.warn, dim);
   } else {
@@ -574,14 +510,6 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
     txt(ok, dim ? "Offline, can't check for urgent things" : "All clear, nothing urgent", 13, T.muted, "medium"); ok.addSpacer();
   }
 
-  // Fun bit: a pixel game scene in the spare space. It changes at every refresh and is left out
-  // when urgent things need the room.
-  const spare = TALL_HEIGHT - (77 + 38 + 22 * nShown + 38 + 22 * Math.max(1, Math.min(3, todo?.length || 0)) + 38 + 22 * 5 + (urgent.length ? 38 + 22 * Math.min(3, urgent.length) : 40)) - 24;
-  if (SHOW.scene && spare >= 45) {
-    w.addSpacer();
-    const width = Math.max(260, Device.screenSize().width - 95), h = Math.min(spare, 150);
-    const img = w.addImage(scene(width, h, data.weather)); img.imageSize = new Size(width, h); img.cornerRadius = 16;
-  }
   if (dim && data.at) { w.addSpacer(6); const f = row(w, 4); txt(f, "Last updated", 11, T.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(T.faint); }
   return w;
 }
