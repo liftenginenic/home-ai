@@ -445,6 +445,31 @@ function glanceRow(parent, sym, symColor, label, value, valueColor, dim) {
   x.addSpacer(); if (value) txt(x, value, 12, valueColor || T.muted, "medium");
   return x;
 }
+// A row of the next 8 days, like the dashboard's week strip: day, date and a dot per calendar (grey = bins)
+function weekStrip(parent, events, bins) {
+  const strip = row(parent, 0);
+  for (let i = 0; i < 8; i++) {
+    const ds = startOfToday(); ds.setDate(ds.getDate() + i);
+    const de = new Date(ds); de.setDate(de.getDate() + 1);
+    const colors = [...new Set(events.filter((e) => e.start >= ds.getTime() && e.start < de.getTime()).map((e) => e.color))];
+    if (daysTo(bins.date) === i) colors.push("#94a3b8");
+    const c = strip.addStack(); c.layoutVertically(); c.centerAlignContent(); c.size = new Size(36, 50); c.cornerRadius = 10;
+    if (i === 0) { c.borderColor = col(T.text, 0.8); c.borderWidth = 1; }
+    const top = row(c, 0); top.addSpacer(); txt(top, ds.toLocaleDateString("en-GB", { weekday: "short" }).toUpperCase(), 9, i === 0 ? T.text : T.muted, "bold"); top.addSpacer();
+    const mid = row(c, 0); mid.addSpacer(); txt(mid, ds.getDate(), 16, T.text, "semibold"); mid.addSpacer();
+    const dots = row(c, 3); dots.addSpacer();
+    for (const k of colors.slice(0, 3)) { const d = dots.addStack(); d.size = new Size(5, 5); d.cornerRadius = 2.5; d.backgroundColor = col(k); }
+    if (!colors.length) { const d = dots.addStack(); d.size = new Size(5, 5); }
+    dots.addSpacer();
+    if (i < 7) strip.addSpacer();
+  }
+}
+// How many events fit: the tall widget is about 560 pt of content. Each card is about 38 pt plus 22 per line.
+function fitEvents(todo, urgent) {
+  const cardH = (n) => 38 + 22 * n;
+  const used = 77 + 93 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(5) + (urgent.length ? cardH(Math.min(3, urgent.length)) : 40);
+  return Math.max(2, Math.min(8, Math.floor((560 - used) / 22)));
+}
 function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   const b = nextBins(), bn = daysTo(b.date), pc = data.pc;
   // Urgent things go in a box at the bottom, only when there are any
@@ -453,15 +478,16 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   if (pc?.on && pc.disk?.low) urgent.push({ icon: "internaldrive.fill", text: `Drive ${pc.disk.name} almost full`, when: `${pc.disk.free} GB free` });
   if (pc?.on && pc.temp >= 80) urgent.push({ icon: "thermometer.high", text: "Graphics card running hot", when: `${pc.temp}°C` });
 
-  const events = items.filter((it) => it.kind === "event").slice(0, urgent.length > 1 ? 6 : 8);
+  const events = items.filter((it) => it.kind === "event").slice(0, fitEvents(todo, urgent));
   const wk = card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10);
+  weekStrip(wk, data.events, b);
   for (const it of events) eventRow(wk, it, dim, true);
   if (!events.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
-  w.addSpacer(8);
+  w.addSpacer();   // flexible: spare height is shared out evenly between the cards
 
   const td = card(w, "To-do", todo && todo.length > todoMax ? `${todo.length} in all` : "", 10);
   if (todo) todoRows(td, todo, todoMax, dim); else txt(td, "Add your Kitchen login in Change keys", 12, T.muted);
-  w.addSpacer(8);
+  w.addSpacer();   // flexible: spare height is shared out evenly between the cards
 
   // At a glance: one line each, with a hint where a key is missing
   const gc = card(w, "At a glance", "", 10);
@@ -485,7 +511,7 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   // (the bin day is already in the status line at the top, so it isn't repeated here)
 
   // Urgent box: orange with up to 3 items, or a calm "All clear" line when nothing needs you
-  w.addSpacer(8);
+  w.addSpacer();   // flexible: spare height is shared out evenly between the cards
   if (urgent.length) {
     const u = card(w, "Urgent", urgent.length > 3 ? `${urgent.length}` : "", 10);
     u.borderColor = col(STATUS.warn, 0.6); u.backgroundColor = col(STATUS.warn, 0.12);
@@ -497,8 +523,7 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
     txt(ok, dim ? "Offline, can't check for urgent things" : "All clear, nothing urgent", 13, T.muted, "medium"); ok.addSpacer();
   }
 
-  w.addSpacer();
-  if (dim && data.at) { const f = row(w, 4); txt(f, "Last updated", 11, T.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(T.faint); }
+  if (dim && data.at) { w.addSpacer(6); const f = row(w, 4); txt(f, "Last updated", 11, T.faint); const d = f.addDate(new Date(data.at)); d.applyRelativeStyle(); d.font = Font.systemFont(11); d.textColor = col(T.faint); }
   return w;
 }
 
