@@ -289,6 +289,7 @@
     <label for="sUrl">PC address (Ollama)</label>
     <input id="sUrl" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://your-pc.tailnet-name.ts.net">
     <div class="hint">Your PC's Tailscale Serve address. For testing on the PC itself: http://localhost:11434</div>
+    <div class="hint" id="dashLink" hidden></div>
   </div>
   <div class="field">
     <label for="sOwuiKey">Extras key (Open WebUI)</label>
@@ -1332,6 +1333,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     renderMemory();
     $("syncStatus").textContent = storeOk ? "Chats and memory are synced with your PC." : "Sync isn't connected, so chats are only saved on this device for now.";
     $("testResult").textContent = "";
+    showDashLink();
     fillModelSelect();
     sheet.classList.add("open"); scrim.classList.add("open");
   }
@@ -1445,16 +1447,29 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   // ---------- Inside the Home dashboard ----------
   // iPhone Safari wipes the saved data of an app shown inside another site, so the dashboard
   // keeps a copy of these settings and hands them back every time it opens the app.
-  // Only a dashboard on your own PC or Tailscale network is trusted with them.
+  // Only a dashboard on your own PC or Tailscale network is trusted with them:
+  // a *.ts.net address, a bare machine name (maschine, homeserver), localhost,
+  // a Tailscale IP (100.x) or a home network IP (192.168.x, 10.x, 172.16-31.x).
   const embedded = window.parent !== window;
-  let parentOrigin = null;
+  let parentOrigin = null, dashState = "waiting";
   function trustedParent(origin) {
     try {
-      const u = new URL(origin);
-      return (u.protocol === "https:" && u.hostname.endsWith(".ts.net"))
-        || /^(maschine|localhost|127\.0\.0\.1)$/i.test(u.hostname)
-        || /^100\.\d+\.\d+\.\d+$/.test(u.hostname);
+      const u = new URL(origin), h = u.hostname;
+      if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+      return h.endsWith(".ts.net")
+        || /^[a-z0-9-]+$/i.test(h)                       // bare name, only reachable at home / on Tailscale
+        || /^127\.0\.0\.1$/.test(h)
+        || /^100\.\d+\.\d+\.\d+$/.test(h)
+        || /^(10|192\.168)\.\d+\.\d+(\.\d+)?$/.test(h)
+        || /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h);
     } catch { return false; }
+  }
+  // Which page the app is shown in. Safari gives it straight away (ancestorOrigins), so
+  // saving works even if the dashboard's first answer goes missing.
+  function guessParent() {
+    try { if (location.ancestorOrigins && location.ancestorOrigins.length) return location.ancestorOrigins[0]; } catch {}
+    try { if (document.referrer) return new URL(document.referrer).origin; } catch {}
+    return null;
   }
   function cleanSettings(s) {
     const out = {};
@@ -1464,17 +1479,38 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   function shareSettings() {
     if (embedded && parentOrigin) window.parent.postMessage({ type: "homeai-save", settings }, parentOrigin);
   }
+  // Small line under "PC address" in Settings, so you can see if the dashboard keeps a copy.
+  function showDashLink() {
+    const el = $("dashLink"); if (!el || !embedded) return;
+    el.hidden = false;
+    const where = parentOrigin || guessParent() || "unknown page";
+    el.textContent = dashState === "linked" ? "✓ The Home dashboard keeps a copy of these settings."
+      : dashState === "untrusted" ? `✗ Not saved in the dashboard: ${where} isn't a home or Tailscale address.`
+      : `✗ The dashboard (${where}) didn't answer, so these settings may be forgotten. Update the dashboard page.`;
+  }
   if (embedded) {
+    const guess = guessParent();
+    if (guess && trustedParent(guess)) parentOrigin = guess;
+    else if (guess) dashState = "untrusted";
     window.addEventListener("message", e => {
-      if (e.source !== window.parent || !trustedParent(e.origin) || !e.data || e.data.type !== "homeai-settings") return;
+      if (e.source !== window.parent || !e.data || e.data.type !== "homeai-settings") return;
+      if (!trustedParent(e.origin)) { dashState = "untrusted"; return; }
       parentOrigin = e.origin;
+      if (dashState === "linked") return;                // answer to a repeated hello: already done
+      dashState = "linked";
       const s = cleanSettings(e.data.settings);
       if (!s.url) { if (settings.url !== DEFAULTS.url) shareSettings(); return; } // dashboard has no copy yet: give it ours
       settings = Object.assign({}, DEFAULTS, s);
       LS.set("homeai.settings", settings);
       updateModes(); refreshStatus();
     });
-    window.parent.postMessage({ type: "homeai-hello" }, "*");
+    // Say hello a few times in case the dashboard wasn't listening yet.
+    let tries = 0;
+    (function hello() {
+      if (dashState === "linked" || tries++ >= 5) return;
+      window.parent.postMessage({ type: "homeai-hello" }, "*");
+      setTimeout(hello, 800);
+    })();
   }
 
   // ---------- Boot ----------
