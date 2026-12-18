@@ -453,7 +453,7 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   if (pc?.on && pc.disk?.low) urgent.push({ icon: "internaldrive.fill", text: `Drive ${pc.disk.name} almost full`, when: `${pc.disk.free} GB free` });
   if (pc?.on && pc.temp >= 80) urgent.push({ icon: "thermometer.high", text: "Graphics card running hot", when: `${pc.temp}°C` });
 
-  const events = items.filter((it) => it.kind === "event").slice(0, urgent.length ? 4 : 6);
+  const events = items.filter((it) => it.kind === "event").slice(0, urgent.length > 1 ? 6 : 8);
   const wk = card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10);
   for (const it of events) eventRow(wk, it, dim, true);
   if (!events.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
@@ -482,15 +482,19 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
       txt(c, "MTWTFSS"[i], 8, on ? T.base : T.muted, "bold");
     });
   } else glanceRow(gc, "dumbbell.fill", T.faint, "Gym (add the openGym token)", "", null, true);
-  const nxt = BINS.list[(BINS.list.indexOf(b.which) + 1) % BINS.list.length];
-  glanceRow(gc, "trash.fill", T.faint, `${b.which}, then ${nxt.toLowerCase()}`, bn === 0 ? "today" : bn === 1 ? "tomorrow" : b.date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" }), null, dim);
+  // (the bin day is already in the status line at the top, so it isn't repeated here)
 
-  // Urgent box
+  // Urgent box: orange with up to 3 items, or a calm "All clear" line when nothing needs you
+  w.addSpacer(8);
   if (urgent.length) {
-    w.addSpacer(8);
     const u = card(w, "Urgent", urgent.length > 3 ? `${urgent.length}` : "", 10);
     u.borderColor = col(STATUS.warn, 0.6); u.backgroundColor = col(STATUS.warn, 0.12);
     for (const a of urgent.slice(0, 3)) glanceRow(u, a.icon, STATUS.warn, a.text, a.when, STATUS.warn, dim);
+  } else {
+    const ok = row(w, 8); ok.setPadding(10, 14, 10, 14); ok.cornerRadius = 16;
+    ok.backgroundColor = col(T.glass[0], T.glass[1]); ok.borderColor = col(T.edge[0], T.edge[1]); ok.borderWidth = 1;
+    icon(ok, "checkmark.circle.fill", 14, dim ? T.faint : STATUS.good);
+    txt(ok, dim ? "Offline, can't check for urgent things" : "All clear, nothing urgent", 13, T.muted, "medium"); ok.addSpacer();
   }
 
   w.addSpacer();
