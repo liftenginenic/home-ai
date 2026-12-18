@@ -37,7 +37,7 @@ const DAYS_AHEAD = 8;                                       // how far ahead to 
 const REFRESH_MINUTES = 15;                                 // iOS decides the real timing; this is a hint
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
 const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true };  // switch parts off here
-const THEME_NAME = "glow";                                  // glow, wine, aurora, smoke, dusk or liftengine (the dashboard's themes)
+const THEME_NAME = "smoke";                                  // glow, wine, aurora, smoke, dusk or liftengine (the dashboard's themes)
 // Colours copied from the dashboard's themes. glowA/glowB are the two soft lights in the background
 // (colour, opacity, where: x and y from 0 to 1). glass = the see-through cards, edge = their thin border.
 const THEMES = {
@@ -306,7 +306,8 @@ function card(parent, title, count, pad = 12) {
   const c = parent.addStack(); c.layoutVertically(); c.spacing = 5;
   c.backgroundColor = col(T.glass[0], T.glass[1]); c.borderColor = col(T.edge[0], T.edge[1]); c.borderWidth = 1;
   c.cornerRadius = 16; c.setPadding(pad, pad + 2, pad, pad + 2);
-  const h = row(c, 6); txt(h, title.toUpperCase(), 11, T.muted, "bold"); h.addSpacer();
+  const h = row(c, 6); const dot = h.addStack(); dot.size = new Size(6, 6); dot.cornerRadius = 3; dot.backgroundColor = col(T.text);
+  txt(h, title.toUpperCase(), 11, T.text, "bold"); h.addSpacer();
   if (count) txt(h, count, 11, T.faint, "medium");
   return c;
 }
@@ -320,7 +321,7 @@ function eventRow(parent, it, dim, wide) {
   }
   const bar = r.addStack(); bar.size = new Size(3, 15); bar.backgroundColor = col(it.color, dim ? 0.4 : 1); bar.cornerRadius = 1.5;
   const s = new Date(it.start), when = it.allDay ? (wide ? dayLabel(s) : "") : (wide ? `${dayLabel(s)} ${hhmm(s)}` : daysTo(s) === 0 ? hhmm(s) : `${s.toLocaleDateString("en-GB", { weekday: "short" })} ${hhmm(s)}`);
-  if (wide) { const w = r.addStack(); w.size = new Size(104, 0); const t = txt(w, when, 13, T.muted, "medium"); t.minimumScaleFactor = 0.8; w.addSpacer(); }
+  if (wide) { const w = r.addStack(); w.size = new Size(104, 0); const t = txt(w, when, 13, dim ? T.muted : it.color, "semibold"); t.minimumScaleFactor = 0.8; w.addSpacer(); }
   else if (when) txt(r, when, 12, T.muted, "medium");
   txt(r, it.title, 13, dim ? T.muted : T.text, "medium");
   r.addSpacer();
