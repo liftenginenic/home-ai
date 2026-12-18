@@ -377,6 +377,8 @@ function build(data, family) {
   const events = SHOW.events ? data.events.map((e) => ({ kind: "event", ...e })) : [];
   const todo = SHOW.todo && Array.isArray(data.todo) ? data.todo : null;
 
+  if (family === "medium") return buildMedium(w, data, alerts, events, todo, dim);
+
   // Top line: date on the left, weather on the right
   const top = row(w, 8);
   const left = top.addStack(); left.layoutVertically();
@@ -446,6 +448,32 @@ function glanceRow(parent, sym, symColor, label, value, valueColor, dim) {
   x.addSpacer(); if (value) txt(x, value, 12, valueColor || T.muted, "medium");
   return x;
 }
+// The medium size: one slim top line, then one full-width card with the next events and the first to-do,
+// so titles get the whole width. Spare height is shared out as spacing.
+function buildMedium(w, data, alerts, events, todo, dim) {
+  const top = row(w, 6);
+  txt(top, new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase(), 11, T.muted, "bold");
+  top.addSpacer();
+  if (SHOW.weather && data.weather) {
+    icon(top, data.weather.icon, 14, T.accent); txt(top, data.weather.temp + "°", 15, dim ? T.muted : T.text, "semibold");
+    txt(top, `H ${data.weather.hi}° L ${data.weather.lo}°`, 11, T.muted);
+  }
+  if (dim) { icon(top, "wifi.slash", 11, STATUS.bad); }
+  w.addSpacer();
+  const nTodo = todo ? 1 : 0, items = [...alerts, ...events].slice(0, 3 - nTodo);
+  const c = card(w, "Coming up", events.length > items.length ? `${events.length} in 2 weeks` : "", 10); c.spacing = 7;
+  for (const it of items) eventRow(c, it, dim, true);
+  if (!items.length) txt(c, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
+  if (todo) {
+    const r = row(c, 8); const ic = r.addStack(); ic.size = new Size(104, 0);
+    const lab = row(ic, 6); icon(lab, todo.length ? "circle" : "checkmark.circle", 12, T.faint);
+    txt(lab, todo.length > 1 ? `To-do · ${todo.length}` : "To-do", 13, T.muted, "semibold"); ic.addSpacer();
+    txt(r, todo[0] || "Nothing to do. Nice.", 13, dim || !todo.length ? T.muted : T.text, "medium"); r.addSpacer();
+  }
+  w.addSpacer();
+  return w;
+}
+
 // How many events fit (at most 6; spare room is shared out as spacing). Each card is about 38 pt plus 22 per line.
 function fitEvents(todo, urgent) {
   const cardH = (n) => 38 + 22 * n;
