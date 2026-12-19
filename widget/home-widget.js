@@ -23,6 +23,9 @@
 
 // ========================= SETTINGS =========================
 const DASHBOARD = "http://maschine";                       // when the dashboard moves to the mini PC, change this
+// Tapping the widget opens this. "webapp://" + the dashboard address opens the Home Screen web app instead of
+// Safari (iOS 26, unofficial: tested on Nico's iPhone Dec 19). If a future iOS breaks it, use DASHBOARD + "/".
+const OPEN_URL = "webapp://maschine/";
 const PC_STATUS = "https://maschine.tail5e5cca.ts.net/power/status";
 const LAT = 52.608, LON = 1.729;                            // Great Yarmouth (weather)
 const CALENDARS = [                                         // same names, files and colours as the dashboard
@@ -368,7 +371,7 @@ function todoRows(parent, todo, max, dim) {
 function build(data, family) {
   const w = new ListWidget(), dim = !data.online;
   w.backgroundImage = background(family);
-  w.setPadding(family === "medium" ? 12 : 14, 14, family === "medium" ? 12 : 14, 14); w.url = DASHBOARD + "/";
+  w.setPadding(family === "medium" ? 12 : 14, 14, family === "medium" ? 12 : 14, 14); w.url = OPEN_URL;
   w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 6e4);
   const main = dim ? T.muted : T.text;
   // "tall" = the iPhone's full-height size (iOS 27). Any size this script doesn't know is drawn as tall on an iPhone.
