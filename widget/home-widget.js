@@ -23,9 +23,9 @@
 
 // ========================= SETTINGS =========================
 const DASHBOARD = "http://maschine";                       // when the dashboard moves to the mini PC, change this
-// Tapping the widget opens this. "webapp://" + the dashboard address opens the Home Screen web app instead of
-// Safari (iOS 26, unofficial: tested on Nico's iPhone Dec 19). If a future iOS breaks it, use DASHBOARD + "/".
-const OPEN_URL = "webapp://maschine/";
+// Tapping the widget opens this in Safari. A widget can't open a Home Screen web app: "webapp://" links work
+// from Notes but not from Scriptable (tested Dec 19), so set up the dashboard in Safari once as well.
+const OPEN_URL = DASHBOARD + "/";
 const PC_STATUS = "https://maschine.tail5e5cca.ts.net/power/status";
 const LAT = 52.608, LON = 1.729;                            // Great Yarmouth (weather)
 const CALENDARS = [                                         // same names, files and colours as the dashboard

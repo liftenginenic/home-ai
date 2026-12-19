@@ -5,8 +5,7 @@ This is the same text as CHUNK 16 of the local AI handover guide.
 
 **What it is.** One JavaScript file, `widget/home-widget.js` in the `home-ai` repo (copy in project
 files `widget/home-widget.js`), run by the free iPhone app **Scriptable**. It shows a short version of
-the dashboard's Overview on the Home Screen. Tapping it opens the dashboard's Home Screen web app through
-`webapp://maschine/` (`OPEN_URL`; an unofficial iOS 26 link, works on Nico's iPhone as of 19 Dec).
+the dashboard's Overview on the Home Screen. Tapping it opens the dashboard (`http://maschine/`, `OPEN_URL`) in Safari.
 
 **Why Scriptable (decided 18 Dec).**
 - It doesn't depend on Claude. A widget made in the Claude app would stop working without Claude.
@@ -59,7 +58,8 @@ grey, with "Offline" and "Last updated … ago". The cache is `home-widget-cache
 **Decided against (don't add back unless Nico asks).**
 - Fun scenes in the spare space (a seaside scene, then a pixel-game hero). Nico didn't like them. Fill
   space with spacing instead.
-- If a future iOS stops supporting `webapp://`, set `OPEN_URL` back to `DASHBOARD + "/"` (opens Safari, which keeps separate logins).
+- Opening the Home Screen web app from the widget. `webapp://` links open it from Notes but not from Scriptable
+  (tested 19 Dec), so the widget opens Safari, which keeps its own logins (set it up once there too).
 - More data on the widget. Nico said it has everything they need.
 - Homebox warranties. Its token expires, and checking every item is too slow for a widget.
 
