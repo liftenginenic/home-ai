@@ -5,10 +5,10 @@
 //   the next events from the three calendars (Nico, Caity, Shared) and your KitchenOwl to-dos,
 //   in the dashboard's own dark themes (pick one in SETTINGS: THEME_NAME).
 // WHERE THE DATA COMES FROM: the same places the dashboard uses, over Tailscale only:
-//   http://maschine/cal/*.ics          calendars (nginx /cal proxy)
-//   http://maschine/lube/api/...       LubeLogger reminders (nginx /lube proxy)
-//   http://maschine/ko/api/...         KitchenOwl to-do list (nginx /ko proxy)
-//   http://maschine/backup-status.json backups (once the home server writes it)
+//   https://docker.tail5e5cca.ts.net/cal/*.ics          calendars (nginx /cal proxy)
+//   https://docker.tail5e5cca.ts.net/lube/api/...       LubeLogger reminders (nginx /lube proxy)
+//   https://docker.tail5e5cca.ts.net/ko/api/...         KitchenOwl to-do list (nginx /ko proxy)
+//   https://docker.tail5e5cca.ts.net/backup-status.json backups (once the home server writes it)
 //   https://maschine.tail5e5cca.ts.net/power/status  gaming PC (power helper)
 //   api.open-meteo.com                 weather (public, no key)
 // KEYS: the PC power key, the LubeLogger login and a Kitchen sign-in are typed in once, when you run this
@@ -22,7 +22,7 @@
 // its own commented block. Keep a copy of the last working version before you change anything.
 
 // ========================= SETTINGS =========================
-const DASHBOARD = "http://maschine";                       // when the dashboard moves to the mini PC, change this
+const DASHBOARD = "https://docker.tail5e5cca.ts.net";    // the dashboard on the home server
 // Tapping the widget opens this in Safari. A widget can't open a Home Screen web app: "webapp://" links work
 // from Notes but not from Scriptable (tested Dec 19), so set up the dashboard in Safari once as well.
 const OPEN_URL = DASHBOARD + "/";
