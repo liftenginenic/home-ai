@@ -40,9 +40,12 @@ const DAYS_AHEAD = 14;                                      // how far ahead to 
 const REFRESH_MINUTES = 15;                                 // iOS decides the real timing; this is a hint
 const MEDIUM_HEIGHT = 152;                                  // usable height of the medium widget in points; lower it if the cards get cut off
 const TALL_HEIGHT = 610;                                    // usable height of the tall widget in points (measured on Nico's iPhone); lower it if the bottom gets cut off
+const GREET_NAME = "Nico";                                   // the name in the Domus and Lull greeting
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
 const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true, garage: true, gym: true };  // switch parts off here
-const THEME_NAME = "smoke";                                  // glow, wine, aurora, smoke, dusk or liftengine (the dashboard's themes)
+const THEME_NAME = "smoke";                                  // smoke, domus, lull, glow, wine, aurora, dusk or liftengine
+// Each widget can have its own style: hold the widget, Edit Widget, and type domus or lull (or any name above)
+// in "Parameter". Empty = THEME_NAME. So one script can run a Smoke, a Domus and a Lull widget side by side.
 // Colours copied from the dashboard's themes. glowA/glowB are the two soft lights in the background
 // (colour, opacity, where: x and y from 0 to 1). glass = the see-through cards, edge = their thin border.
 const THEMES = {
@@ -52,12 +55,21 @@ const THEMES = {
   smoke:  { base: "#0b0b0c", glowA: ["#ffffff", 0.12, 0.8, 0.05],  glowB: ["#ffffff", 0.07, 0.15, 1],  text: "#f2f2f3", muted: "#acacb2", faint: "#7c7c83", accent: "#ececef", glass: ["#ffffff", 0.05], edge: ["#ffffff", 0.11] },
   dusk:   { base: "#0d0a14", glowA: ["#6d28d9", 0.42, 0.2, 0],     glowB: ["#fb923c", 0.42, 0.7, 1.05], text: "#f7efe9", muted: "#c2b1aa", faint: "#8f7f79", accent: "#fdba74", glass: ["#fff0e6", 0.06], edge: ["#ffe6d7", 0.13] },
   liftengine: { base: "#141414", glowA: null, glowB: null,                                          text: "#F4EFE6", muted: "#C9C1B4", faint: "#9a9388", accent: "#E5482F", glass: ["#1b1b1b", 1], edge: ["#F4EFE6", 0.25] },
+  // The two new dashboard designs. style changes the layout too, not just the colours:
+  // domus = warm stone, sage-green heads-up pills at the top, a black "Today" card with a big count, plain headings.
+  // lull  = dark cocoa, soft cards with no borders, coral accent, a row of tiles (Outside, Bins, Needs you) at the top.
+  domus:  { base: "#776f64", bgB: "#4f4a43", glowA: null, glowB: null, text: "#f4f2ee", muted: "#d2ccc2", faint: "#a39c90", accent: "#b9e08f", onAccent: "#17240b",
+            glass: ["#262522", 0.62], edge: ["#ffffff", 0.14], hero: "#0f0f0e", radius: 22, style: "domus" },
+  lull:   { base: "#282424", glowA: null, glowB: null, text: "#f1e9e6", muted: "#9b8f8b", faint: "#6d6360", accent: "#ff7a6b", onAccent: "#2a1512",
+            glass: ["#343030", 1], edge: ["#ffffff", 0], radius: 24, style: "lull" },
 };
 const STATUS = { warn: "#fb923c", good: "#4ade80", bad: "#fb7185" };  // the same in every theme
 // ============================================================
 
 const KEY_PC = "homeWidget.pcKey", KEY_LUBE = "homeWidget.lubeLogin", KEY_KO = "homeWidget.kitchenToken", KEY_GYM = "homeWidget.gymToken";
-const T = THEMES[THEME_NAME] || THEMES.glow;
+const PICKED = String((typeof args !== "undefined" && args.widgetParameter) || THEME_NAME).trim().toLowerCase();
+const T = THEMES[PICKED] || THEMES[THEME_NAME] || THEMES.smoke;
+const STYLE = T.style || "classic";
 const fm = FileManager.local();
 const CACHE = fm.joinPath(fm.documentsDirectory(), "home-widget-cache.json");
 const DAY = 864e5;
@@ -324,6 +336,7 @@ function background(family) {
   const W = 680, H = family === "small" ? 320 : family === "medium" ? 320 : 710;
   const dc = new DrawContext(); dc.size = new Size(W, H); dc.opaque = true; dc.respectScreenScale = false;
   dc.setFillColor(col(T.base)); dc.fillRect(new Rect(0, 0, W, H));
+  if (T.bgB) for (let i = 0; i < 60; i++) { dc.setFillColor(col(T.bgB, i / 60)); dc.fillRect(new Rect(0, H * i / 60, W, H / 60 + 1)); }  // top to bottom fade
   for (const g of [T.glowA, T.glowB]) {
     if (!g) continue;
     const [hex, alpha, x, y] = g, steps = 30, rx = W * 0.6, ry = H * 0.55;
@@ -339,11 +352,20 @@ function background(family) {
 function card(parent, title, count, pad = 12) {
   const c = parent.addStack(); c.layoutVertically(); c.spacing = 5;
   c.backgroundColor = col(T.glass[0], T.glass[1]); c.borderColor = col(T.edge[0], T.edge[1]); c.borderWidth = 1;
-  c.cornerRadius = 16; c.setPadding(pad, pad + 2, pad, pad + 2);
-  const h = row(c, 6); const dot = h.addStack(); dot.size = new Size(6, 6); dot.cornerRadius = 3; dot.backgroundColor = col(T.text);
-  txt(h, title.toUpperCase(), 11, T.text, "bold"); h.addSpacer();
-  if (count) txt(h, count, 11, T.faint, "medium");
+  c.cornerRadius = T.radius || 16; c.setPadding(pad, pad + 2, pad, pad + 2);
+  const h = row(c, 6);
+  if (STYLE === "classic") {                                          // Smoke etc.: white dot + small capitals
+    const dot = h.addStack(); dot.size = new Size(6, 6); dot.cornerRadius = 3; dot.backgroundColor = col(T.text);
+    txt(h, title.toUpperCase(), 11, T.text, "bold");
+  } else txt(h, title, 13, STYLE === "lull" ? T.muted : T.text, "medium");  // Domus/Lull: plain headings
+  h.addSpacer();
+  if (count) countChip(h, count);
   return c;
+}
+function countChip(parent, text) {
+  if (STYLE === "classic") return txt(parent, text, 11, T.faint, "medium");
+  const p = parent.addStack(); p.setPadding(2, 8, 2, 8); p.cornerRadius = 9; p.backgroundColor = col("#ffffff", STYLE === "lull" ? 0.06 : 0.1);
+  txt(p, text, 11, T.muted, "medium");
 }
 function eventRow(parent, it, dim, wide) {
   const r = row(parent, 8);
@@ -355,7 +377,7 @@ function eventRow(parent, it, dim, wide) {
   }
   const bar = r.addStack(); bar.size = new Size(3, 15); bar.backgroundColor = col(it.color, dim ? 0.4 : 1); bar.cornerRadius = 1.5;
   const s = new Date(it.start), when = it.allDay ? (wide ? dayLabel(s) : "") : (wide ? `${dayLabel(s)} ${hhmm(s)}` : daysTo(s) === 0 ? hhmm(s) : `${s.toLocaleDateString("en-GB", { weekday: "short" })} ${hhmm(s)}`);
-  if (wide) { const w = r.addStack(); w.size = new Size(104, 0); const t = txt(w, when, 13, dim ? T.muted : it.color, "semibold"); t.minimumScaleFactor = 0.8; w.addSpacer(); }
+  if (wide) { const w = r.addStack(); w.size = new Size(104, 0); const t = txt(w, when, 13, dim || STYLE === "lull" ? T.muted : it.color, "semibold"); t.minimumScaleFactor = 0.8; w.addSpacer(); }
   else if (when) txt(r, when, 12, T.muted, "medium");
   txt(r, it.title, 13, dim ? T.muted : T.text, "medium");
   r.addSpacer();
@@ -363,11 +385,25 @@ function eventRow(parent, it, dim, wide) {
 function todoRows(parent, todo, max, dim) {
   if (!todo.length) { txt(parent, "Nothing to do. Nice.", 13, T.muted); return; }
   for (const name of todo.slice(0, max)) {
-    const r = row(parent, 8); icon(r, "circle", 12, T.faint);
+    const r = row(parent, 8);
+    if (STYLE === "lull") { const wl = r.addStack(); wl.size = new Size(14, 14); wl.cornerRadius = 7; wl.backgroundColor = col("#000000", 0.35); }
+    else icon(r, "circle", 12, T.faint);
     txt(r, name, 13, dim ? T.muted : T.text, "medium"); r.addSpacer();
   }
 }
 
+// Top-left text. Smoke: day in small capitals over the date. Domus/Lull: a greeting with the date under it, like their dashboards.
+function dateBlock(left, size, color) {
+  const now = new Date(), h = now.getHours();
+  if (STYLE === "classic") {
+    txt(left, now.toLocaleDateString("en-GB", { weekday: "long" }).toUpperCase(), 11, T.muted, "bold");
+    txt(left, now.toLocaleDateString("en-GB", { day: "numeric", month: "long" }), size, color, "bold");
+    return;
+  }
+  const greet = h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  txt(left, `${greet}, ${GREET_NAME}`, size - 2, color, STYLE === "domus" ? "regular" : "medium").minimumScaleFactor = 0.8;
+  txt(left, now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }), 11, T.muted);
+}
 function build(data, family) {
   const w = new ListWidget(), dim = !data.online;
   w.backgroundImage = background(family);
@@ -386,8 +422,7 @@ function build(data, family) {
   // Top line: date on the left, weather on the right
   const top = row(w, 8);
   const left = top.addStack(); left.layoutVertically();
-  txt(left, new Date().toLocaleDateString("en-GB", { weekday: "long" }).toUpperCase(), 11, T.muted, "bold");
-  txt(left, new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" }), small ? 18 : 22, main, "bold");
+  dateBlock(left, small ? 18 : 22, main);
   top.addSpacer();
   if (SHOW.weather && data.weather) {
     const wx = top.addStack(); wx.layoutVertically();
@@ -404,8 +439,8 @@ function build(data, family) {
     return w;
   }
 
-  // Status line (large only): PC, bins, offline
-  if (large) {
+  // Status line (large only): PC, bins, offline. Tall Domus/Lull draw their own top in buildTall.
+  if (large && !(tall && STYLE !== "classic")) {
     const chips = row(w, 12);
     if (SHOW.pc && data.pc) {
       const c = row(chips, 5); icon(c, "desktopcomputer", 12, data.pc.on ? STATUS.good : T.faint);
@@ -457,8 +492,7 @@ function glanceRow(parent, sym, symColor, label, value, valueColor, dim) {
 function buildMedium(w, data, alerts, events, todo, dim) {
   const top = row(w, 8);
   const left = top.addStack(); left.layoutVertically();
-  txt(left, new Date().toLocaleDateString("en-GB", { weekday: "long" }).toUpperCase(), 11, T.muted, "bold");
-  txt(left, new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long" }), 20, dim ? T.muted : T.text, "bold");
+  dateBlock(left, 20, dim ? T.muted : T.text);
   top.addSpacer();
   if (dim) { icon(top, "wifi.slash", 11, STATUS.bad); }
   if (SHOW.weather && data.weather) {
@@ -484,11 +518,38 @@ function buildMedium(w, data, alerts, events, todo, dim) {
 const GLANCE_ROWS = () => 2 + (SHOW.pc ? 1 : 0) + (SHOW.garage ? 1 : 0) + (SHOW.gym ? 1 : 0);  // dinner, shopping + the ones switched on
 
 // How many events fit (at most 6; spare room is shared out as spacing). Each card is about 38 pt plus 22 per line.
+// Extra height each style uses: Lull's tile row replaces the status line, Domus's Today card has a big count;
+// Domus shows urgent things as pills at the top, Lull only shows the box when something is urgent.
+const topExtra = () => STYLE === "lull" ? 50 : STYLE === "domus" ? 18 : 0;
+const urgentH = (n) => STYLE === "domus" ? (n ? 32 * Math.min(3, n) : 0) : n ? 38 + 22 * Math.min(3, n) : (STYLE === "lull" ? 0 : 40);
 function fitEvents(todo, urgent) {
   const cardH = (n) => 38 + 22 * n;
-  const used = 77 + 38 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(GLANCE_ROWS()) + (urgent.length ? cardH(Math.min(3, urgent.length)) : 40);
+  const used = 77 + 38 + cardH(Math.max(1, Math.min(3, todo?.length || 0))) + cardH(GLANCE_ROWS()) + topExtra() + urgentH(urgent.length);
   const n = Math.max(2, Math.min(6, Math.floor((TALL_HEIGHT - used) / 22)));
   return n;
+}
+// Lull's top row: three soft tiles, Outside / Bins / Needs you (coral number when something needs you)
+function lullTiles(w, data, b, bn, urgent, dim) {
+  const r = row(w, 8); r.topAlignContent();
+  const tile = (label, value, sub, valueColor) => {
+    const t = r.addStack(); t.layoutVertically(); t.spacing = 2; t.setPadding(10, 12, 10, 12); t.cornerRadius = 20;
+    t.backgroundColor = col(T.glass[0], T.glass[1]); t.size = new Size(Math.floor((Math.max(290, Device.screenSize().width - 91) - 16) / 3), 0);
+    txt(t, label, 11, T.muted); txt(t, value, 22, valueColor || (dim ? T.muted : T.text), "medium").minimumScaleFactor = 0.7; txt(t, sub, 11, T.muted).minimumScaleFactor = 0.8;
+  };
+  tile("Outside", data.weather ? data.weather.temp + "°" : "–", data.weather ? data.weather.cond : "");
+  tile("Bins", bn === 0 ? "Today" : bn === 1 ? "Tmrw" : b.date.toLocaleDateString("en-GB", { weekday: "short" }), b.which);
+  tile("Needs you", String(urgent.length), urgent.length ? urgent[0].text : dim ? "Offline" : "All clear", urgent.length ? T.accent : null);
+  w.addSpacer();
+}
+// Domus's heads-up pills: sage green with dark writing, one per urgent thing
+function domusPills(w, urgent, dim) {
+  for (const a of urgent.slice(0, 3)) {
+    const p = row(w, 8); p.setPadding(7, 12, 7, 12); p.cornerRadius = 16; p.backgroundColor = col(T.accent, dim ? 0.5 : 1);
+    icon(p, a.icon, 12, T.onAccent); const t = txt(p, a.text, 13, T.onAccent, "semibold"); t.minimumScaleFactor = 0.8;
+    if (a.when) txt(p, a.when, 12, T.onAccent); p.addSpacer();
+    w.addSpacer(5);
+  }
+  if (urgent.length) w.addSpacer();
 }
 function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   const b = nextBins(), bn = daysTo(b.date), pc = data.pc;
@@ -501,10 +562,18 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   const events = items.filter((it) => it.kind === "event").slice(0, fitEvents(todo, urgent)), nShown = Math.max(1, events.length);
   // Spread the spare height: part goes into the gaps between lines inside the cards, the rest between the cards
   const nTodo = Math.max(1, Math.min(3, todo?.length || 0)), nUrgent = urgent.length ? Math.min(3, urgent.length) : 0;
-  const spare = TALL_HEIGHT - (77 + 38 + 22 * nShown + 38 + 22 * nTodo + 38 + 22 * GLANCE_ROWS() + (nUrgent ? 38 + 22 * nUrgent : 40)) - 24;
+  const spare = TALL_HEIGHT - (77 + 38 + 22 * nShown + 38 + 22 * nTodo + 38 + 22 * GLANCE_ROWS() + topExtra() + urgentH(urgent.length)) - 24;
   const gap = 5 + Math.max(0, Math.min(7, Math.floor(spare * 0.6 / (nShown + nTodo + GLANCE_ROWS() + nUrgent))));
   const spaced = (c) => { c.spacing = gap; return c; };
-  const wk = spaced(card(w, "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10));
+  if (STYLE === "lull") lullTiles(w, data, b, bn, urgent, dim);
+  if (STYLE === "domus") domusPills(w, urgent, dim);
+  let wk;
+  if (STYLE === "domus") {                                            // black Today card with a big count, like Domus
+    const today = data.events.filter((e) => daysTo(new Date(e.start)) === 0).length;
+    const tomorrow = data.events.filter((e) => daysTo(new Date(e.start)) === 1).length;
+    wk = spaced(card(w, "Today", tomorrow ? `${tomorrow} tomorrow` : "", 10)); wk.backgroundColor = col(T.hero); wk.borderWidth = 0;
+    const big = row(wk, 6); big.bottomAlignContent(); txt(big, today, 30, T.text, "semibold"); txt(big, today === 1 ? "thing left today" : "things left today", 13, T.muted); big.addSpacer();
+  } else wk = spaced(card(w, STYLE === "lull" ? "Up next" : "Coming up", nEvents ? `${nEvents} in 2 weeks` : "", 10));
   for (const it of events) eventRow(wk, it, dim, true);
   if (!events.length) txt(wk, dim ? "Dashboard offline" : "Nothing planned", 13, T.muted);
   w.addSpacer();   // flexible: spare height is shared out evenly between the cards
@@ -535,13 +604,15 @@ function buildTall(w, data, items, todo, todoMax, nEvents, nAlerts, dim) {
   // (the bin day is already in the status line at the top, so it isn't repeated here)
 
   // Urgent box: orange with up to 3 items, or a calm "All clear" line when nothing needs you
-  w.addSpacer();   // flexible: spare height is shared out evenly between the cards
-  if (urgent.length) {
+  // (Domus shows urgent things as pills at the top; Lull's "Needs you" tile says All clear)
+  if (STYLE !== "domus" && (urgent.length || STYLE !== "lull")) w.addSpacer();
+  if (STYLE === "domus" || (STYLE === "lull" && !urgent.length)) {}
+  else if (urgent.length) {
     const u = spaced(card(w, "Urgent", urgent.length > 3 ? `${urgent.length}` : "", 10));
     u.borderColor = col(STATUS.warn, 0.6); u.backgroundColor = col(STATUS.warn, 0.12);
     for (const a of urgent.slice(0, 3)) glanceRow(u, a.icon, STATUS.warn, a.text, a.when, STATUS.warn, dim);
   } else {
-    const ok = row(w, 8); ok.setPadding(10, 14, 10, 14); ok.cornerRadius = 16;
+    const ok = row(w, 8); ok.setPadding(10, 14, 10, 14); ok.cornerRadius = T.radius || 16;
     ok.backgroundColor = col(T.glass[0], T.glass[1]); ok.borderColor = col(T.edge[0], T.edge[1]); ok.borderWidth = 1;
     icon(ok, "checkmark.circle.fill", 14, dim ? T.faint : STATUS.good);
     txt(ok, dim ? "Offline, can't check for urgent things" : "All clear, nothing urgent", 13, T.muted, "medium"); ok.addSpacer();

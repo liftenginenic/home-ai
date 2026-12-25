@@ -52,6 +52,17 @@ iPhone Keychain under `homeWidget.*`. Get the PC key on the gaming PC with
 glass cards with a thin border, small uppercase headings with a white dot, and a background drawn in
 `background()`.
 
+**Styles (25 Dec).** Besides the dashboard themes there are two layout styles copied from the new
+dashboard designs. Pick one per widget by holding the widget, tapping Edit Widget and typing it in
+**Parameter**. Leave it empty to use `THEME_NAME`.
+- `domus`: warm stone background, a greeting, sage-green pills at the top for urgent things, a black
+  "Today" card with a big count, and plain headings.
+- `lull`: dark cocoa, soft cards with no borders, a coral accent, and a row of tiles at the top
+  (Outside, Bins, Needs you). The urgent box only shows up when something is urgent.
+- Any theme name works too (smoke, glow, wine, aurora, dusk, liftengine). `GREET_NAME` is the name in
+  the greeting.
+
+
 **Offline.** If the calendars can't be fetched (PC off or Tailscale off), it shows the last good data in
 grey, with "Offline" and "Last updated … ago". The cache is `home-widget-cache.json` in Scriptable's folder.
 
