@@ -43,7 +43,7 @@ const TALL_HEIGHT = 610;                                    // usable height of 
 const GREET_NAME = "Nico";                                   // the name in the Domus and Lull greeting
 const TODO_LIST_NAME = "To-do";                             // the KitchenOwl list that holds your to-dos (same as the dashboard)
 const SHOW = { weather: true, pc: true, bins: true, alerts: true, events: true, todo: true, garage: true, gym: true };  // switch parts off here
-const THEME_NAME = "smoke";                                  // smoke, domus, lull, glow, wine, aurora, dusk or liftengine
+const THEME_NAME = "lull";                                  // smoke, domus, lull, glow, wine, aurora, dusk or liftengine
 // Each widget can have its own style: hold the widget, Edit Widget, and type domus or lull (or any name above)
 // in "Parameter". Empty = THEME_NAME. So one script can run a Smoke, a Domus and a Lull widget side by side.
 // Colours copied from the dashboard's themes. glowA/glowB are the two soft lights in the background

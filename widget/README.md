@@ -47,7 +47,7 @@ iPhone Keychain under `homeWidget.*`. Get the PC key on the gaming PC with
   bottom. Long titles are cut short on purpose (Nico preferred this to one full-width card).
 - **Large and Small** still work (Large: status line, then This week and To-do stacked; Small: the next 3 things).
 
-**Look.** It copies the dashboard's themes. `THEME_NAME` is `"smoke"` (the grey theme Nico uses).
+**Look.** It copies the dashboard's themes. `THEME_NAME` is `"lull"` (Nico picked Lull for the widgets on 25 Dec; before that it was Smoke).
 `THEMES` also has glow, wine, aurora, dusk and liftengine, with colours taken from the dashboard CSS. It has
 glass cards with a thin border, small uppercase headings with a white dot, and a background drawn in
 `background()`.
