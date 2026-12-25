@@ -43,6 +43,8 @@ async function get(url, headers = {}) {
   const r = new Request(url); r.headers = headers; r.timeoutInterval = 8;
   const body = await r.loadString(), code = r.response?.statusCode;
   if (code && code >= 400) { const e = new Error("HTTP " + code); e.status = code; throw e; }
+  // The dashboard answers a missing file with its own page (200, HTML), so treat that like "not there yet"
+  if (/^\s*</.test(body || "")) { const e = new Error("not installed"); e.status = 404; throw e; }
   return JSON.parse(body);
 }
 
