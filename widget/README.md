@@ -5,7 +5,7 @@ This is the same text as CHUNK 16 of the local AI handover guide.
 
 **What it is.** One JavaScript file, `widget/home-widget.js` in the `home-ai` repo (copy in project
 files `widget/home-widget.js`), run by the free iPhone app **Scriptable**. It shows a short version of
-the dashboard's Overview on the Home Screen. Tapping it opens the dashboard (`http://maschine/`) in Safari.
+the dashboard's Overview on the Home Screen. Tapping it opens the dashboard (`https://docker.tail5e5cca.ts.net/`, `OPEN_URL`) in Safari.
 
 **Why Scriptable (decided 18 Dec).**
 - It doesn't depend on Claude. A widget made in the Claude app would stop working without Claude.
@@ -17,12 +17,12 @@ the dashboard's Overview on the Home Screen. Tapping it opens the dashboard (`ht
 
 | Part | Address | Key |
 |---|---|---|
-| Calendars (Nico, Caity, Shared) | `http://maschine/cal/*.ics` | none (links live in `.env`) |
-| Garage reminders | `http://maschine/lube/api/...` | LubeLogger `username:password` |
-| To-do, shopping list, tonight's dinner | `http://maschine/ko/api/...` | Kitchen long-lived token |
-| Gym this week | `http://maschine/gym/api/token/data` | openGym token (`ogt_…`), its own token for the widget |
+| Calendars (Nico, Caity, Shared) | `https://docker.tail5e5cca.ts.net/cal/*.ics` | none (links live in `.env`) |
+| Garage reminders | `https://docker.tail5e5cca.ts.net/lube/api/...` | LubeLogger `username:password` |
+| To-do, shopping list, tonight's dinner | `https://docker.tail5e5cca.ts.net/ko/api/...` | Kitchen long-lived token |
+| Gym this week | `https://docker.tail5e5cca.ts.net/gym/api/token/data` | openGym token (`ogt_…`), its own token for the widget |
 | Gaming PC | `https://maschine.tail5e5cca.ts.net/power/status` | PC power key + header `X-Requested-With: HomeAI` |
-| Backups | `http://maschine/backup-status.json` | none (once the home server writes it) |
+| Backups | `https://docker.tail5e5cca.ts.net/backup-status.json` | none (once the home server writes it) |
 | Weather | `api.open-meteo.com` | none |
 
 **Keys.** On the iPhone: Scriptable → run "Home" → **Change keys**. There are boxes for the PC power key,
@@ -58,7 +58,8 @@ grey, with "Offline" and "Last updated … ago". The cache is `home-widget-cache
 **Decided against (don't add back unless Nico asks).**
 - Fun scenes in the spare space (a seaside scene, then a pixel-game hero). Nico didn't like them. Fill
   space with spacing instead.
-- Opening the Home Screen web app from the widget. iOS gives web apps no link, so it opens Safari.
+- Opening the Home Screen web app from the widget. `webapp://` links open it from Notes but not from Scriptable
+  (tested 19 Dec), so the widget opens Safari, which keeps its own logins (set it up once there too).
 - More data on the widget. Nico said it has everything they need.
 - Homebox warranties. Its token expires, and checking every item is too slow for a widget.
 
