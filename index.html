@@ -45,6 +45,11 @@
   .red { color: var(--muted); }
   .glassy { background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(var(--blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--blur)) saturate(140%); }
 
+  .ask { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.55); }
+  .ask[hidden] { display: none; }
+  .ask > div { width: min(340px, 100%); background: var(--solid); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 20px; box-shadow: var(--shadow); }
+  .ask p { margin: 0 0 18px; color: var(--text); font-weight: 500; }
+
   /* Top bar */
   header { display: flex; align-items: center; gap: 10px; padding: calc(var(--safe-top) + 12px) 14px 12px;
     border-bottom: 1px solid var(--line); background: rgba(11,11,12,.55);
@@ -300,7 +305,42 @@
   .voice .ctl.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
   .voice .tiny { font-size: 13px; color: var(--faint); text-align: center; }
   [hidden] { display: none !important; }
+
+  /* Inside the Home dashboard (address ends in ?embed): the dashboard's own page, not an app in a frame.
+     It wears the dashboard's colours. The values here are Lull's; the dashboard sends the ones in use (see applyTheme). */
+  @font-face { font-family: "DM Sans"; src: url("fonts/DMSans.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
+  html.embed {
+    --bg: #3a3535; --solid: #332f2f; --glow: var(--bg);
+    --text: #f3ece9; --muted: #aca09c; --faint: #a3968f; --accent: #ff7a6b; --accent-ink: #2a1512; --ok: #7bd8a3;
+    --up: -7px -7px 16px rgba(255,255,255,.06), 9px 9px 20px rgba(0,0,0,.42);
+    --in: inset -5px -5px 12px rgba(255,255,255,.05), inset 6px 6px 14px rgba(0,0,0,.42);
+    --body: var(--text); --panel: var(--bg); --panel-2: transparent;
+    --line: color-mix(in srgb, var(--text) 9%, transparent); --line-strong: color-mix(in srgb, var(--text) 18%, transparent);
+    --active: color-mix(in srgb, var(--text) 10%, transparent); --user: color-mix(in srgb, var(--accent) 20%, var(--bg)); --user-ink: var(--text);
+    --shadow: var(--up); --shadow-sm: var(--up); --r: 28px; --r-sm: 18px; --blur: 0px;
+    --font: "DM Sans", -apple-system, "Segoe UI", sans-serif;
+    --safe-top: 0px; --safe-bottom: 0px;   /* the dashboard keeps clear of the notch and has its own bar below */
+  }
+  html.embed.light { color-scheme: light; --danger: #c8324a; }
+  .embed h1, .embed h2, .embed h3, .embed h4 { letter-spacing: -.02em; font-weight: 500; }
+  .embed header { background: var(--bg); border: 0; padding: 14px 16px 12px; width: 100%; max-width: 980px; margin: 0 auto; }
+  .embed header .icon-btn, .embed .power { border-radius: 50%; border: 0; background: var(--bg); box-shadow: var(--up); }
+  .embed .icon-btn:active, .embed .power:active { box-shadow: var(--in); }
+  .embed .power.off { background: var(--accent); }
+  .embed .status, .embed .composer { border: 0; background: var(--bg); box-shadow: var(--in); }
+  .embed .composer .icon-btn { box-shadow: none; background: none; }
+  .embed .msg.user .bubble, .embed .mode, .embed .pill-btn, .embed .btn { border-color: transparent; }
+  .embed .bubble pre { background: var(--solid); }
+  .embed .big-power { background: var(--accent); color: var(--accent-ink); box-shadow: var(--up); }
+  .embed .drawer, .embed .sheet, .embed .toast { background: var(--bg); box-shadow: 0 0 60px rgba(0,0,0,.35); }
+  .embed .field input:not([type=checkbox]), .embed .field textarea { box-shadow: var(--in); border-color: transparent; }
+  .embed .voice { background: var(--bg); }
+  .embed .orb { background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--accent) 35%, #fff) 0%, var(--accent) 55%, color-mix(in srgb, var(--accent) 45%, #000) 100%);
+    box-shadow: 0 0 calc(40px + var(--lvl) * 90px) color-mix(in srgb, var(--accent) 45%, transparent), 0 0 0 calc(8px + var(--lvl) * 22px) color-mix(in srgb, var(--accent) 12%, transparent); }
+  .embed main { padding: 16px max(16px, calc(50% - 400px)) 10px; }
+  .embed footer { padding: 10px max(16px, calc(50% - 400px)) 12px; }
 </style>
+<script>if (window.parent !== window && /[?&]embed\b/.test(location.search)) document.documentElement.classList.add("embed");</script>
 </head>
 <body>
 
@@ -500,6 +540,11 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="ask" id="ask" role="alertdialog" aria-modal="true" aria-labelledby="askText" hidden><div>
+  <p id="askText"></p>
+  <div class="row"><button class="btn" id="askNo">Cancel</button><button class="btn danger" id="askYes">Yes</button></div>
+</div></div>
 
 <script>
 (() => {
@@ -847,6 +892,7 @@
     $("screenBtn").hidden = s !== "online";
     powerBtn.disabled = s === "starting" || s === "stopping" || s === "unknown";
     if (changed) render();
+    tellDash();
     schedulePoll();
   }
 
@@ -926,9 +972,10 @@
     power("start");
   }
 
-  function stopPC() {
+  async function stopPC() {
     if (busy) { toast("Wait for the reply to finish first"); return; }
-    if (!confirm("Shut down the PC?")) return;
+    if (!await ask("Shut down the PC? Open programs close without saving.", "Shut down")) return;
+    if (busy) { toast("Wait for the reply to finish first"); return; }
     power("stop");
   }
 
@@ -988,8 +1035,8 @@
       if (pr) { const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = pr.name; row.append(open, tag); }
       const del = document.createElement("button");
       del.className = "del"; del.textContent = "✕"; del.setAttribute("aria-label", "Delete chat");
-      del.onclick = () => {
-        if (!confirm("Delete this chat?")) return;
+      del.onclick = async () => {
+        if (!await ask("Delete this chat?", "Delete")) return;
         chats = chats.filter(x => x.id !== c.id);
         deleteRemote(c.id);
         if (currentId === c.id) currentId = chats[0]?.id || null;
@@ -1070,8 +1117,8 @@
     editField = "name"; drawerTab = "projects"; openProject(p.id);
   }
 
-  function deleteProject(p) {
-    if (!confirm(`Delete the project "${p.name}"? Its chats stay, as normal chats.`)) return;
+  async function deleteProject(p) {
+    if (!await ask(`Delete the project "${p.name}"? Its chats stay, as normal chats.`, "Delete")) return;
     projects.list = projects.list.filter(x => x.id !== p.id);
     projects.deleted[p.id] = Date.now(); projects.updated = Date.now(); projDirty = true; saveProjects(); pushProjects();
     chats.forEach(c => { if (c.projectId === p.id) delete c.projectId; });
@@ -1159,8 +1206,8 @@
       const row = document.createElement("div"); row.className = "file-row";
       row.innerHTML = '<span class="nm"></span><span class="sz">' + kb(f.text.length) + '</span><button class="x" aria-label="Remove file">✕</button>';
       row.querySelector(".nm").textContent = f.name;
-      row.querySelector(".x").onclick = () => {
-        if (!confirm(`Remove "${f.name}" from this project?`)) return;
+      row.querySelector(".x").onclick = async () => {
+        if (!await ask(`Remove "${f.name}" from this project?`, "Remove")) return;
         p.files = p.files.filter(x => x.id !== f.id); touchProject(p); render();
       };
       fl.append(row);
@@ -2104,8 +2151,8 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   $("memInput").addEventListener("input", e => { e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; });
   $("memInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); $("memAddBtn").click(); } });
 
-  $("clearBtn").onclick = () => {
-    if (!confirm("Delete every chat on this phone?")) return;
+  $("clearBtn").onclick = async () => {
+    if (!await ask("Delete every chat?", "Delete all")) return;
     chats.forEach(c => deleteRemote(c.id));
     chats = []; currentId = null; saveChats(); renderList(); closeAll(); render();
   };
@@ -2118,6 +2165,7 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
     try { const u = new URL(settings.url); return u.protocol + "//" + u.hostname + ":8446"; } catch { return ""; }
   }
   function openScreen() {
+    if (inDash()) { toDash({ type: "homeai-screen" }); return; }   // the dashboard shows the PC screen itself
     const u = screenUrl();
     if (!u) { toast("Add the PC screen address in Settings."); return; }
     $("screenFrame").src = u;
@@ -2137,7 +2185,19 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
   function toast(t) {
     const el = $("toast"); el.textContent = t; el.classList.add("show");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    toDash({ type: "homeai-toast", text: t });
   }
+  // Yes/no question. Browsers block the built-in confirm() for a page shown inside another site, so this is our own.
+  let askDone = null;
+  function ask(text, yes) {
+    askDone?.(false);
+    $("askText").textContent = text; $("askYes").textContent = yes; $("ask").hidden = false; $("askNo").focus();
+    return new Promise(done => { askDone = v => { askDone = null; $("ask").hidden = true; done(v); }; });
+  }
+  $("askYes").onclick = () => askDone?.(true);
+  $("askNo").onclick = () => askDone?.(false);
+  $("ask").onclick = e => { if (e.target === $("ask")) askDone?.(false); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape") askDone?.(false); });
 
   // ---------- Inside the Home dashboard ----------
   // iPhone Safari wipes the saved data of an app shown inside another site, so the dashboard
@@ -2183,6 +2243,17 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       : dashState === "untrusted" ? `✗ Not saved in the dashboard: ${where} isn't a home or Tailscale address.`
       : `✗ The dashboard (${where}) didn't answer, so these settings may be forgotten. Update the dashboard page.`;
   }
+  // The dashboard's own Home AI page (?embed) also gets: the PC's state (for its PCs page), a way to
+  // turn the PC on or off through this app, and its colours. Needs the settings handshake above first.
+  const inDash = () => embedded && dashState === "linked" && document.documentElement.classList.contains("embed");
+  function toDash(msg) { if (inDash()) window.parent.postMessage(msg, parentOrigin); }
+  function tellDash() { toDash({ type: "homeai-state", state, canStart: hasHome(), canStop: !!(settings.pcKey || "").trim() }); }
+  const THEME = { bg: "color", solid: "color", text: "color", muted: "color", faint: "color", accent: "color", "accent-ink": "color", ok: "color", up: "box-shadow", in: "box-shadow" };
+  function applyTheme(t) {
+    const root = document.documentElement;
+    for (const k in THEME) if (typeof t.vars?.[k] === "string" && CSS.supports(THEME[k], t.vars[k])) root.style.setProperty("--" + k, t.vars[k]);
+    root.classList.toggle("light", !!t.light);
+  }
   if (embedded) {
     const guess = guessParent();
     if (guess && trustedParent(guess)) parentOrigin = guess;
@@ -2194,10 +2265,19 @@ Reply only with JSON: {"facts": ["..."]}. Use an empty list if there is nothing 
       if (dashState === "linked") return;                // answer to a repeated hello: already done
       dashState = "linked";
       const s = cleanSettings(e.data.settings);
-      if (!s.url) { if (settings.url !== DEFAULTS.url) shareSettings(); return; } // dashboard has no copy yet: give it ours
+      if (!s.url) { if (settings.url !== DEFAULTS.url) shareSettings(); tellDash(); return; } // dashboard has no copy yet: give it ours
       settings = Object.assign({}, DEFAULTS, s);
       LS.set("homeai.settings", settings);
       updateModes(); refreshStatus();
+    });
+    window.addEventListener("message", e => {
+      if (e.source !== window.parent || !inDash() || e.origin !== parentOrigin || !e.data) return;
+      if (e.data.type === "homeai-theme") applyTheme(e.data);
+      else if (e.data.type === "homeai-do") {
+        if (e.data.action === "start" && state !== "starting" && state !== "stopping") startPC();
+        else if (e.data.action === "stop" && state !== "starting" && state !== "stopping") { if (busy) toast("Wait for the AI's reply to finish first"); else power("stop"); }   // the dashboard already asked
+        else if (e.data.action === "check") refreshStatus();
+      }
     });
     // Say hello a few times in case the dashboard wasn't listening yet.
     let tries = 0;
