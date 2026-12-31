@@ -234,6 +234,15 @@ the files sent along with your normal About me and memory.
 - Deleting a project keeps its chats, as normal chats.
 
 
+## Inside the Home dashboard
+
+The Lull + house dashboard shows this app as its own AI page, by opening it with `?embed` at the end of
+the address. It then wears the dashboard's colours and leaves the PC screen to the dashboard's PCs page.
+The dashboard's Turn on / Turn off buttons go through this app, because the turn-on service, the power
+helper and Ollama only answer this app's address. It only listens to a dashboard on a trusted home or
+Tailscale address, after the settings handshake. Opened on its own, the app is unchanged.
+
+
 ## 10. Later: host the app on the mini PC (private, Tailscale only)
 
 GitHub Pages only holds the buttons and chat screen, never your chats. For the most private setup, the
